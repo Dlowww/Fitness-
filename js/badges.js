@@ -1,6 +1,6 @@
 // Achievement definitions and the logic that awards them.
 import { today, addDays } from './util.js';
-import { realSessions, streakInfo, weekStart, isPlannedDay, sessionDays, avg7, trialHistory } from './stats.js';
+import { realSessions, streakInfo, weekStart, isPlannedDay, sessionDays, avg7, trialHistory, bestMobilityStreak } from './stats.js';
 
 export const BADGES = [
   { id: 'first_session', icon: '🎯', name: 'First Step', desc: 'Log your first session' },
@@ -30,6 +30,10 @@ export const BADGES = [
   { id: 'lost5', icon: '⚖️', name: '5 lb Down', desc: 'Every 5 lb lost (7-day average)', repeat: true },
   { id: 'goal_weight', icon: '🎉', name: 'Goal Weight', desc: 'Reach your goal weight (7-day average)' },
   { id: 'pt_pass', icon: '🦅', name: 'PT Test Passed', desc: 'One for every PT test you pass', repeat: true },
+  { id: 'mob_first', icon: '🧘', name: 'First Flow', desc: 'Finish your first guided mobility session' },
+  { id: 'mob7', icon: '🌿', name: '7-Day Mobility', desc: 'Mobility 7 days in a row' },
+  { id: 'mob30', icon: '🌳', name: '30-Day Mobility', desc: 'Mobility 30 days in a row' },
+  { id: 'mob100', icon: '🪷', name: '100 Mobility Sessions', desc: 'Check off mobility on 100 days' },
 ];
 export const BADGE_BY_ID = Object.fromEntries(BADGES.map((b) => [b.id, b]));
 
@@ -119,6 +123,13 @@ export function evaluate(state, t = today()) {
   for (const r of state.ptResults) {
     if (r.passed) found.push({ id: 'pt_pass', key: `pt_pass:${r.date}`, text: `PT test passed · ${r.date}` });
   }
+
+  // Mobility
+  if ((state.mobilitySessions || []).some((m) => m.checked)) found.push({ id: 'mob_first' });
+  const mb = bestMobilityStreak(state);
+  if (mb >= 7) found.push({ id: 'mob7' });
+  if (mb >= 30) found.push({ id: 'mob30' });
+  if (Object.values(state.mobility || {}).filter(Boolean).length >= 100) found.push({ id: 'mob100' });
 
   const fresh = award(state, found, t);
   if (goalReached && fresh.some((b) => b.id === 'goal_weight')) {

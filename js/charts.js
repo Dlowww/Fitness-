@@ -57,7 +57,7 @@ export function lineChart({ series, yFmt = (v) => Math.round(v), goal, band, hei
 }
 
 // GitHub-style heatmap for a year. level(dateKey) -> 0..3
-export function heatmap(year, level, todayKey) {
+export function heatmap(year, level, todayKey, dot = () => false) {
   const cell = 11, gap = 2, step = cell + gap;
   let start = `${year}-01-01`;
   start = addDays(start, -weekday(start)); // back to Sunday
@@ -74,6 +74,7 @@ export function heatmap(year, level, todayKey) {
     }
     const lv = d > todayKey ? -1 : level(d);
     g += `<rect x="${30 + col * step}" y="${14 + dow * step}" width="${cell}" height="${cell}" rx="2" class="hm hm${lv}${d === todayKey ? ' hm-today' : ''}"><title>${d}</title></rect>`;
+    if (lv >= 2 && dot(d)) g += `<circle cx="${30 + col * step + cell / 2}" cy="${14 + dow * step + cell / 2}" r="2.2" class="hm-dot"/>`;
   }
   const labels = ['', 'Mon', '', 'Wed', '', 'Fri', ''].map((l, i) => l ? `<text x="0" y="${14 + i * step + 9}" class="axis">${l}</text>` : '').join('');
   const w = 30 + (col + 1) * step;

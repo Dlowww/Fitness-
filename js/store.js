@@ -16,6 +16,8 @@ export function defaultState() {
       vibrate: true,
       stalled: {},
       nextTestDate: '2027-01-15',
+      mobilityRoutine: null, // null = default routine (js/mobility-data.js)
+      mobChoices: {}, // remembered picks, e.g. doorway stretch instead of dislocates
     },
     plan: {
       mode: 'pt', // 'pt' (8-week PT test block) or 'ongoing'
@@ -29,6 +31,8 @@ export function defaultState() {
     sessions: [],
     weights: {}, // 'YYYY-MM-DD': lb
     mobility: {}, // 'YYYY-MM-DD': true
+    mobilitySessions: [], // guided sessions: {date, startedAt, finishedAt, activeSec, done, total, checked}
+    mobDraft: null, // unfinished guided session (for resume)
     maxTests: [], // {date, pushups, situps}
     ptResults: [], // {date, run2mi, pushups, situps, passed}
     badges: [], // {id, key, date, text}

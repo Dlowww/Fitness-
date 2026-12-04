@@ -6,16 +6,19 @@ import {
 import { LIFTS, LIFT_ORDER, ACCESSORY_SLOTS, nextSession, weekSessions, weekLabel, advance, syncPlan, accName } from './plan.js';
 import {
   realSessions, streakInfo, weekProgress, avg7, latestWeight, weightSeries, sessionE1rm, e1rmHistory, bestE1rm,
-  trialHistory, bestTrial, totalMiles, bestStreakInRange,
+  trialHistory, bestTrial, totalMiles, bestStreakInRange, mobilityStreak,
 } from './stats.js';
 import { BADGES, BADGE_BY_ID, award, evaluate, badgeCount } from './badges.js';
 import { lineChart, heatmap } from './charts.js';
 import { IntervalTimer, unlockAudio, vibrate, beep } from './timer.js';
 import { confetti } from './confetti.js';
+import { MobilitySession, sessionExercises, targetText, variant } from './mobility.js';
+import { DEFAULT_ROUTINE, MOBILITY_SECTIONS } from './mobility-data.js';
 
 let state = load();
 let view = { name: state.onboarded ? 'home' : 'onboard' };
 let timer = null;
+let mob = null; // guided mobility session in progress
 let hmYear = Number(today().slice(0, 4));
 
 const $app = document.getElementById('app');
@@ -61,6 +64,7 @@ function render() {
     case 'progress': html = renderProgress(); break;
     case 'badges': html = renderBadges(); break;
     case 'settings': html = renderSettings(); break;
+    case 'mobEdit': html = renderMobEdit(); break;
   }
   $app.innerHTML = html + (nav ? renderNav() : '');
   tickSince();
@@ -129,6 +133,9 @@ function renderHome() {
   const mob = state.mobility[t];
   let extra = '';
 
+  if (window.__updateReady) {
+    extra += `<button class="card banner gold" data-a="reloadApp">✨ <div><b>New version ready</b><br><span class="muted small">Tap to update the app</span></div></button>`;
+  }
   if (state.pending.cycleTM) {
     extra += `<button class="card banner" data-a="cyclePrompt">🔁 <div><b>New cycle!</b><br><span class="muted small">Tap to raise your Training Maxes</span></div></button>`;
   }
@@ -180,6 +187,7 @@ function renderHome() {
         ${st.atRisk ? '<div class="risk-text">⚠️ You missed yesterday. Train today to keep it alive!</div>' : st.doneToday ? '<div class="ok-text">✓ Trained today</div>' : ''}
       </div>
     </div>
+    ${mobStreakCard()}
 
     <div class="stats2">
       ${countdown}
@@ -188,8 +196,9 @@ function renderHome() {
 
     <div class="quick">
       <button class="btn quickbtn ${w ? 'done' : ''}" data-a="weight">⚖️<span>${w ? `${w} lb ✓` : 'Log weight'}</span></button>
-      <button class="btn quickbtn ${mob ? 'done' : ''}" data-a="mobility">🧘<span>${mob ? 'Mobility ✓' : 'Mobility done'}</span></button>
+      <button class="btn quickbtn ${mob ? 'done' : ''}" data-a="mobility">🧘<span>${mob ? 'Mobility ✓' : mobResumable() ? `Resume ${state.mobDraft.exIdx + 1}/${mobCount(state.mobDraft.finisher)}` : 'Start mobility'}</span></button>
     </div>
+    ${mob ? '' : '<div class="center"><button class="link" data-a="mobQuick">Did your mobility on your own? Quick check-off</button></div>'}
     ${weightLine()}
   </div>`;
 }
@@ -538,6 +547,7 @@ function renderSummary() {
       <div class="nx-title">${KIND_ICON[nx.kind]} ${esc(sessionHeading(nx))}</div>
       <div class="muted">${esc(nx.kind === 'lift' ? nx.detail : nx.title)}</div>
     </div>
+    ${state.mobility[today()] ? '' : `<button class="btn big ghost mob-offer" data-a="mobility" data-from="${rec.kind}">🧘 Start mobility now (~20 min)</button>`}
     <button class="btn big primary" data-a="go" data-v="home">DONE</button>
   </div>`;
 }
@@ -548,7 +558,7 @@ function renderProgress() {
   const ptDays = s.nextTestDate ? diffDays(t, s.nextTestDate) : null;
   const doneDays = {};
   for (const x of realSessions(state)) doneDays[x.date] = (doneDays[x.date] || 0) + 1;
-  const level = (d) => doneDays[d] ? (doneDays[d] > 1 || state.mobility[d] ? 3 : 2) : state.mobility[d] ? 1 : 0;
+  const level = (d) => doneDays[d] ? (doneDays[d] > 1 ? 3 : 2) : state.mobility[d] ? 1 : 0;
   const yearCount = realSessions(state).filter((x) => x.date.startsWith(String(hmYear))).length;
 
   // weight
@@ -601,8 +611,8 @@ function renderProgress() {
     <div class="card">
       <div class="row between"><h3>${hmYear} · ${yearCount} sessions</h3>
         <div><button class="btn small ghost" data-a="hmYear" data-d="-1">◀︎</button> <button class="btn small ghost" data-a="hmYear" data-d="1">▶︎</button></div></div>
-      ${heatmap(hmYear, level, t)}
-      <div class="legend"><span><i class="hm1"></i>Mobility</span><span><i class="hm2"></i>Trained</span><span><i class="hm3"></i>Trained + extra</span></div>
+      ${heatmap(hmYear, level, t, (d) => !!state.mobility[d])}
+      <div class="legend"><span><i class="hm2"></i>Trained</span><span><i class="hm3"></i>2+ sessions</span><span><i class="hm1"></i>Mobility only</span><span><i class="dot"></i>+ mobility</span></div>
     </div>
     <div class="card"><h3>Bodyweight</h3>${weightLine()}${wChart}</div>
     <div class="card"><h3>Estimated 1RM</h3>
@@ -724,6 +734,10 @@ function renderSettings() {
       <button class="btn primary" data-a="export">💾 Export backup</button>
       <button class="btn ghost" data-a="import">📂 Import backup</button>
       <input type="file" id="importFile" accept="application/json,.json" hidden>
+    </div>
+    <div class="card"><h3>Mobility routine</h3>
+      <p class="muted small">${sessionExercises(getRoutine(), false).length} exercises${state.settings.mobilityRoutine ? ' (customized)' : ''}. Add, remove, reorder or change any exercise.</p>
+      <button class="btn ghost" data-a="go" data-v="mobEdit">✏️ Edit mobility routine</button>
     </div>
     <div class="card"><h3>Help</h3>
       <p class="small muted"><b>Install on iPhone:</b> open in Safari → Share button → "Add to Home Screen".<br><b>Android:</b> open in Chrome → ⋮ menu → "Install app" / "Add to Home screen".<br>Works offline once installed.</p>
@@ -874,6 +888,236 @@ function yearReviewModal(y) {
   `);
 }
 
+// ================= MOBILITY =================
+function getRoutine() {
+  return state.settings.mobilityRoutine || DEFAULT_ROUTINE;
+}
+function editableRoutine() {
+  if (!state.settings.mobilityRoutine) state.settings.mobilityRoutine = clone(DEFAULT_ROUTINE);
+  return state.settings.mobilityRoutine;
+}
+function mobCount(finisher) {
+  return sessionExercises(getRoutine(), finisher).length;
+}
+function mobResumable() {
+  return !!(state.mobDraft && state.mobDraft.date === today());
+}
+function ranToday() {
+  return realSessions(state).some((x) => x.date === today() && (x.run || x.kind === 'run'));
+}
+function mobStreakCard() {
+  const ms = mobilityStreak(state);
+  return `<button class="card mobstreak" data-a="mobility">
+    <span class="ms-icon ${ms.days ? '' : 'off'}">🧘</span>
+    <div><b>${ms.days}-day mobility streak</b>${ms.doneToday ? ' <span class="ok-text">✓ today</span>' : ''}<br>
+    <span class="muted small">Best ${ms.best} day${ms.best === 1 ? '' : 's'}${!ms.doneToday && ms.days ? ' · do it today to keep it going' : ''}</span></div>
+  </button>`;
+}
+
+function openMobility(from) {
+  if (mobResumable()) {
+    const d = state.mobDraft;
+    const n = mobCount(d.finisher);
+    return openModal(`
+      <h3>🧘 Pick up where you left off?</h3>
+      <p class="muted">You stopped at exercise ${d.exIdx + 1} of ${n} (${Object.values(d.results).filter((r) => r === 'done').length} done).</p>
+      <button class="btn big primary" data-a="mobResume">RESUME</button>
+      <button class="btn ghost" data-a="mobRestart">Start over</button>
+    `);
+  }
+  if (state.mobility[today()]) {
+    return openModal(`
+      <h3>🧘 Mobility is done for today ✓</h3>
+      <p class="muted small">Want to go again, or remove today's check-off?</p>
+      <button class="btn big primary" data-a="mobAgain">DO THE ROUTINE AGAIN</button>
+      <button class="btn ghost" data-a="mobUndo">Remove today's check-off</button>
+      <button class="btn ghost" data-a="closeModal">Close</button>
+    `);
+  }
+  startMobility(true, from === 'run');
+}
+
+function startMobility(fresh, fromRun = false) {
+  if (fresh || !mobResumable()) {
+    state.mobDraft = {
+      date: today(), startedAt: Date.now(), activeMs: 0, exIdx: 0, sub: 0, results: {},
+      choices: { ...(state.settings.mobChoices || {}) }, finisher: fromRun || ranToday(),
+    };
+  }
+  persist();
+  if (!sessionExercises(getRoutine(), state.mobDraft.finisher).length) {
+    state.mobDraft = null;
+    return toast('Your mobility routine is empty — add exercises in Settings');
+  }
+  $overlay.classList.add('show');
+  document.body.classList.add('noscroll');
+  mob = new MobilitySession({
+    routine: getRoutine(), draft: state.mobDraft, root: $overlay,
+    sound: state.settings.sound, vibrate: state.settings.vibrate,
+    onSave(d) { state.mobDraft = d; persist(); },
+    onExit() { closeMobilityOverlay(); toast('Saved — tap Mobility to resume'); },
+    onFinish: finishMobility,
+  });
+  mob.open();
+}
+
+function closeMobilityOverlay() {
+  if (mob) mob.close();
+  mob = null;
+  $overlay.classList.remove('show');
+  $overlay.innerHTML = '';
+  document.body.classList.remove('noscroll');
+  render();
+}
+
+function finishMobility(d, list) {
+  const t = today();
+  const counted = list.filter((e) => !e.runDayOnly);
+  const total = counted.length;
+  const done = counted.filter((e) => d.results[e.id] === 'done').length;
+  const bonus = list.filter((e) => e.runDayOnly && d.results[e.id] === 'done').length;
+  const need = Math.ceil(total * 0.8);
+  const checked = done >= need;
+  const already = !!state.mobility[t];
+  if (checked) state.mobility[t] = true;
+  state.mobilitySessions.push({ date: t, startedAt: d.startedAt, finishedAt: Date.now(), activeSec: Math.round((d.activeMs || 0) / 1000), done, total, bonus, checked });
+  state.settings.mobChoices = { ...(state.settings.mobChoices || {}), ...d.choices };
+  state.mobDraft = null;
+  const fresh = evaluate(state);
+  persist();
+  const ms = mobilityStreak(state);
+  const mins = Math.max(1, Math.round((d.activeMs || 0) / 60000));
+  $overlay.innerHTML = `
+    <div class="mob m-complete">
+      <div class="hero">
+        <div class="hero-emoji pop">🧘</div>
+        <h1>${checked ? 'MOBILITY COMPLETE' : 'SESSION SAVED'}</h1>
+      </div>
+      <div class="statgrid">
+        <div><b>${mins} min</b><span>time taken</span></div>
+        <div><b>${done}/${total}</b><span>exercises done</span></div>
+        <div><b>${ms.days}</b><span>day mobility streak</span></div>
+      </div>
+      <div class="card ${checked || already ? 'ok-card' : 'warn-card'}">
+        ${checked || already ? `✅ <b>Today's mobility is checked off.</b>${bonus ? ' Plus the foam-roll bonus!' : ''}`
+          : `You did ${done} of ${total}. Do at least ${need} to check off today — tap Mobility to go again or use quick check-off.`}
+      </div>
+      ${fresh.length ? `<div class="card"><h3>Badges unlocked!</h3>${fresh.map((b) => `<div class="unlocked"><span class="bicon">${BADGE_BY_ID[b.id].icon}</span><div><b>${esc(BADGE_BY_ID[b.id].name)}</b><br><span class="muted small">${esc(BADGE_BY_ID[b.id].desc)}</span></div></div>`).join('')}</div>` : ''}
+      <button class="btn big primary" data-a="mobDoneClose">DONE</button>
+    </div>`;
+  if (checked) {
+    buzz([40, 60, 40, 60, 120]);
+    if (state.settings.sound) { beep(784, 0.12); beep(988, 0.12, 0.13); beep(1319, 0.35, 0.26); }
+    confetti(fresh.length ? 2 : 1);
+  }
+}
+
+// ---------- Routine editor ----------
+function renderMobEdit() {
+  const r = getRoutine();
+  const rows = r.map((ex, i) => `
+    <div class="mrow ${ex.enabled === false ? 'off' : ''}">
+      <button class="mcheck ${ex.enabled === false ? '' : 'on'}" data-a="mobToggle" data-i="${i}" aria-label="Include">${ex.enabled === false ? '' : '✓'}</button>
+      <button class="mtext" data-a="mobEditEx" data-i="${i}">
+        <b>${esc(ex.name)}${ex.alt ? ` / ${esc(ex.alt.name)}` : ''}</b>
+        <span class="muted small">${esc(ex.section)} · ${esc(targetText(ex))}${ex.runDayOnly ? ' · run days only' : ''}</span>
+      </button>
+      <div class="mmove">
+        <button data-a="mobMove" data-i="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''}>▲</button>
+        <button data-a="mobMove" data-i="${i}" data-d="1" ${i === r.length - 1 ? 'disabled' : ''}>▼</button>
+      </div>
+    </div>`).join('');
+  return `
+  <div class="screen">
+    <div class="sess-head"><button class="btn small ghost" data-a="go" data-v="settings">◀︎</button><div class="sess-title">Mobility routine</div></div>
+    <p class="muted small">Tap an exercise to edit it. The checkmark includes or leaves it out. Arrows change the order.</p>
+    ${rows}
+    <button class="btn big primary" data-a="mobEditEx" data-i="new">+ Add exercise</button>
+    <button class="btn ghost danger" data-a="mobReset">Reset to the original routine</button>
+  </div>`;
+}
+
+function mobEditModal(i) {
+  const ex = i == null ? { name: '', cue: '', url: '', type: 'timed', sec: 30, reps: 10, sets: 1, sides: false, section: 'Daily mobility' } : getRoutine()[i];
+  const a = ex.alt || {};
+  const typeSel = (id, v) => `<select id="${id}"><option value="timed" ${v === 'timed' ? 'selected' : ''}>Timed hold</option><option value="reps" ${v === 'reps' ? 'selected' : ''}>Reps</option></select>`;
+  openModal(`
+    <h3>${i == null ? 'Add exercise' : 'Edit exercise'}</h3>
+    <div class="field"><label>Name</label><input id="eName" type="text" value="${esc(ex.name)}"></div>
+    <div class="field"><label>How-to cue (one line)</label><input id="eCue" type="text" value="${esc(ex.cue)}"></div>
+    <div class="field"><label>Demo video link</label><input id="eUrl" type="text" inputmode="url" value="${esc(ex.url)}" placeholder="https://…"></div>
+    <div class="two">
+      <div class="field"><label>Section</label><select id="eSec">${MOBILITY_SECTIONS.map((x) => `<option ${x === ex.section ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+      <div class="field"><label>Type</label>${typeSel('eType', ex.type)}</div>
+    </div>
+    <div class="two">
+      <div class="field"><label>Seconds (timed)</label><input id="eSecs" type="number" inputmode="numeric" value="${ex.sec ?? ''}"></div>
+      <div class="field"><label>Reps (reps)</label><input id="eReps" type="number" inputmode="numeric" value="${ex.reps ?? ''}"></div>
+    </div>
+    <div class="two">
+      <div class="field"><label>Sets</label><input id="eSets" type="number" inputmode="numeric" value="${ex.sets ?? 1}"></div>
+      <div class="field"><label>Hold per rep (s, optional)</label><input id="eHold" type="number" inputmode="numeric" value="${ex.hold ?? ''}"></div>
+    </div>
+    <div class="field"><label>Set names (optional, comma-separated)</label><input id="eLabels" type="text" value="${esc((ex.setLabels || []).join(', '))}" placeholder="e.g. Y, T, W"></div>
+    <label class="toggle-row"><input id="eSides" type="checkbox" ${ex.sides ? 'checked' : ''}> Each side (timer runs twice)</label>
+    <label class="toggle-row"><input id="eRun" type="checkbox" ${ex.runDayOnly ? 'checked' : ''}> Run days only (optional finisher)</label>
+    <details ${ex.alt ? 'open' : ''}><summary class="muted">Alternative option (pick on the screen)</summary>
+      <div class="field"><label>Alternative name (leave empty for none)</label><input id="aName" type="text" value="${esc(a.name || '')}"></div>
+      <div class="field"><label>Alternative cue</label><input id="aCue" type="text" value="${esc(a.cue || '')}"></div>
+      <div class="field"><label>Alternative video link</label><input id="aUrl" type="text" value="${esc(a.url || '')}"></div>
+      <div class="two">
+        <div class="field"><label>Type</label>${typeSel('aType', a.type || 'timed')}</div>
+        <div class="field"><label>Seconds or reps</label><input id="aAmt" type="number" inputmode="numeric" value="${a.type === 'reps' ? a.reps ?? '' : a.sec ?? ''}"></div>
+      </div>
+    </details>
+    <button class="btn big primary" data-a="mobSaveEx" data-i="${i == null ? 'new' : i}">SAVE</button>
+    ${i == null ? '' : `<button class="btn ghost danger" data-a="mobDelEx" data-i="${i}">Delete exercise</button>`}
+    <button class="btn ghost" data-a="closeModal">Cancel</button>
+  `);
+}
+
+function saveMobExercise(iStr) {
+  const g = (id) => document.getElementById(id);
+  const name = g('eName').value.trim();
+  if (!name) return toast('Give the exercise a name');
+  const type = g('eType').value;
+  const ex = {
+    id: iStr === 'new' ? 'custom-' + uid() : getRoutine()[Number(iStr)].id,
+    name, cue: g('eCue').value.trim(), url: g('eUrl').value.trim(),
+    section: g('eSec').value, type,
+    sec: num(g('eSecs').value) || (type === 'timed' ? 30 : undefined),
+    reps: num(g('eReps').value) || (type === 'reps' ? 10 : undefined),
+    sets: Math.max(1, num(g('eSets').value) || 1),
+    sides: g('eSides').checked, runDayOnly: g('eRun').checked,
+  };
+  const hold = num(g('eHold').value);
+  if (hold) ex.hold = hold;
+  const labels = g('eLabels').value.split(',').map((x) => x.trim()).filter(Boolean);
+  if (labels.length) ex.setLabels = labels;
+  const aName = g('aName').value.trim();
+  if (aName) {
+    const aType = g('aType').value, amt = num(g('aAmt').value);
+    ex.alt = { name: aName, cue: g('aCue').value.trim(), url: g('aUrl').value.trim(), type: aType };
+    if (aType === 'timed') ex.alt.sec = amt || 30; else ex.alt.reps = amt || 10;
+  }
+  const r = editableRoutine();
+  if (iStr === 'new') r.push(ex);
+  else {
+    const old = r[Number(iStr)];
+    if (old.sideNames && ex.sides) ex.sideNames = old.sideNames;
+    if (old.enabled === false) ex.enabled = false;
+    r[Number(iStr)] = ex;
+  }
+  state.mobDraft = null; // routine changed, so an unfinished session can't be resumed
+  closeModal();
+  commit();
+  toast('Routine saved');
+}
+
+// Show any unexpected error on screen instead of failing silently
+window.addEventListener('error', (e) => { toast('Something went wrong: ' + (e.message || 'error'), 5000); });
+window.addEventListener('unhandledrejection', (e) => { toast('Something went wrong: ' + ((e.reason && e.reason.message) || 'error'), 5000); });
+
 // ================= ACTIONS =================
 const actions = {
   go(el) { view = { name: el.dataset.v }; render(); window.scrollTo(0, 0); },
@@ -971,14 +1215,59 @@ const actions = {
     celebrate(fresh);
   },
   delWeight() { delete state.weights[today()]; closeModal(); commit(); },
-  mobility() {
+  mobility(el) { openMobility(el && el.dataset.from); },
+  mobQuick() {
     const t = today();
-    if (state.mobility[t]) { delete state.mobility[t]; commit(); return; }
-    state.mobility[t] = true;
+    if (state.mobility[t]) return toast('Mobility is already checked off today ✓');
+    state.mobility[t] = 'quick';
     buzz(40);
+    const fresh = evaluate(state);
     commit();
-    toast('Mobility done ✓ Nice.');
+    toast(`Mobility checked off ✓ ${mobilityStreak(state).days}-day mobility streak`);
+    celebrate(fresh);
   },
+  mobUndo() {
+    if (!confirm("Remove today's mobility check-off?")) return;
+    delete state.mobility[today()];
+    closeModal();
+    commit();
+    toast("Today's mobility check-off removed");
+  },
+  mobAgain() { closeModal(); startMobility(true); },
+  mobResume() { closeModal(); startMobility(false); },
+  mobRestart() { closeModal(); state.mobDraft = null; startMobility(true); },
+  mobDoneClose() { closeMobilityOverlay(); },
+  mobMove(el) {
+    const r = editableRoutine();
+    const i = Number(el.dataset.i), j = i + Number(el.dataset.d);
+    if (j < 0 || j >= r.length) return;
+    [r[i], r[j]] = [r[j], r[i]];
+    commit();
+  },
+  mobToggle(el) {
+    const r = editableRoutine();
+    const ex = r[Number(el.dataset.i)];
+    ex.enabled = ex.enabled === false;
+    commit();
+  },
+  mobEditEx(el) { mobEditModal(el.dataset.i === 'new' ? null : Number(el.dataset.i)); },
+  mobSaveEx(el) { saveMobExercise(el.dataset.i); },
+  mobDelEx(el) {
+    const r = editableRoutine();
+    const i = Number(el.dataset.i);
+    if (!confirm(`Delete "${r[i].name}" from your routine?`)) return;
+    r.splice(i, 1);
+    closeModal();
+    commit();
+  },
+  mobReset() {
+    if (!confirm('Reset the mobility routine to the original 14 exercises + foam roll?')) return;
+    state.settings.mobilityRoutine = null;
+    state.mobDraft = null;
+    commit();
+    toast('Routine reset');
+  },
+  reloadApp() { location.reload(); },
   tmHelper(el) { tmHelperModal(el.dataset.lift); },
   tmQuick(el) { tmQuickModal(el.dataset.lift, false); },
   useTM() {
@@ -1096,9 +1385,14 @@ function tmQuickModal(lift, thenStart) {
 
 // ================= EVENTS =================
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-t]');
+  // Older Safari can report the text inside a button as the target; use its element
+  const node = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+  if (!node) return;
+  const t = node.closest('[data-t]');
   if (t && timer) { timer.handle(t.dataset.t); return; }
-  const el = e.target.closest('[data-a]');
+  const m = node.closest('[data-m]');
+  if (m && mob) { e.preventDefault(); mob.handle(m.dataset.m, m); return; }
+  const el = node.closest('[data-a]');
   if (!el) return;
   const fn = actions[el.dataset.a];
   if (fn) { e.preventDefault(); fn(el); }
@@ -1230,7 +1524,8 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       const nw = reg.installing;
       nw && nw.addEventListener('statechange', () => {
         if (nw.state === 'installed' && navigator.serviceWorker.controller) {
-          toast('App updated — close and reopen to get the new version', 5000);
+          window.__updateReady = true;
+          if (view.name === 'home') render();
         }
       });
     });

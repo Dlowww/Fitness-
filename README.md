@@ -37,4 +37,5 @@ Enter your Training Maxes. If you don't know them, tap **Calculate** and type a 
 - **Missed a day?** Nothing breaks. "Next up" waits for you, and the streak survives one missed day (just never miss twice in a row).
 - **Logged something wrong?** Progress → History → **Undo** on the latest session.
 - **Plan out of sync?** Settings → Schedule → "Adjust plan position".
-- **Updates:** after a new version is published, close and reopen the app (sometimes twice) to get it.
+- **Mobility:** tap **Mobility** for the guided routine (one exercise per screen, timers, side switching). Finishing 80% or more checks off the day. Did it on your own? Use **Quick check-off** under the buttons. Change the routine in **Settings → Mobility routine**.
+- **Updates:** open the app while online, wait a few seconds, and tap the **"New version ready"** banner on the home screen. No banner? Fully close the app and reopen it (sometimes twice).

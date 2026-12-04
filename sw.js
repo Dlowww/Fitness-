@@ -1,11 +1,11 @@
 // Service worker: caches the app so it works offline at the gym.
 // Bump VERSION whenever app files change so phones pick up the update.
-const VERSION = 'v1.0.1';
+const VERSION = 'v1.1.0';
 const CACHE = 'workout-' + VERSION;
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/util.js', 'js/store.js', 'js/plan.js', 'js/stats.js', 'js/badges.js',
-  'js/charts.js', 'js/timer.js', 'js/confetti.js',
+  'js/charts.js', 'js/timer.js', 'js/confetti.js', 'js/mobility.js', 'js/mobility-data.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/icon-maskable-512.png',
 ];
 

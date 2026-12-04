@@ -157,3 +157,23 @@ export function bestStreakInRange(state, from, to) {
   }
   return best;
 }
+
+// Mobility streak: consecutive days with mobility checked off.
+// Today not done yet doesn't break it (you still have time).
+export function mobilityStreak(state, t = today()) {
+  const m = state.mobility || {};
+  let d = m[t] ? t : addDays(t, -1);
+  let n = 0;
+  while (m[d]) { n++; d = addDays(d, -1); }
+  return { days: n, doneToday: !!m[t], best: Math.max(n, bestMobilityStreak(state)) };
+}
+export function bestMobilityStreak(state) {
+  const days = Object.keys(state.mobility || {}).filter((k) => state.mobility[k]).sort();
+  let best = 0, run = 0, prev = null;
+  for (const d of days) {
+    run = prev && addDays(prev, 1) === d ? run + 1 : 1;
+    best = Math.max(best, run);
+    prev = d;
+  }
+  return best;
+}

@@ -2,5 +2,5 @@
   "name": "workout-log",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node tests/plan.test.js" }
+  "scripts": { "test": "node tests/plan.test.js && node tests/mobility.test.js" }
 }
