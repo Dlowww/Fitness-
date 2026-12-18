@@ -1,5 +1,6 @@
 // Achievement definitions and the logic that awards them.
 import { today, addDays } from './util.js';
+import { perfectDays, bestPerfectStreak } from './xp.js';
 import { realSessions, streakInfo, weekStart, isPlannedDay, sessionDays, avg7, trialHistory, bestMobilityStreak } from './stats.js';
 
 export const BADGES = [
@@ -34,6 +35,11 @@ export const BADGES = [
   { id: 'mob7', icon: '🌿', name: '7-Day Mobility', desc: 'Mobility 7 days in a row' },
   { id: 'mob30', icon: '🌳', name: '30-Day Mobility', desc: 'Mobility 30 days in a row' },
   { id: 'mob100', icon: '🪷', name: '100 Mobility Sessions', desc: 'Check off mobility on 100 days' },
+  { id: 'comeback', icon: '🔄', name: 'The Comeback', desc: 'Train again after 5+ days off', repeat: true },
+  { id: 'perfect_day', icon: '☀️', name: 'Perfect Day', desc: 'Close all 3 rings: train, mobility, weigh-in' },
+  { id: 'perfect7', icon: '🌈', name: 'Perfect Week', desc: '7 perfect days in a row' },
+  { id: 'shield_saved', icon: '🛡️', name: 'Saved by the Shield', desc: 'A streak shield saved your streak' },
+  { id: 'jackpot', icon: '🎰', name: 'Jackpot', desc: 'Open a jackpot bonus chest', repeat: true },
 ];
 export const BADGE_BY_ID = Object.fromEntries(BADGES.map((b) => [b.id, b]));
 
@@ -130,6 +136,11 @@ export function evaluate(state, t = today()) {
   if (mb >= 7) found.push({ id: 'mob7' });
   if (mb >= 30) found.push({ id: 'mob30' });
   if (Object.values(state.mobility || {}).filter(Boolean).length >= 100) found.push({ id: 'mob100' });
+
+  // Rings, shields
+  if (perfectDays(state, t).length) found.push({ id: 'perfect_day' });
+  if (bestPerfectStreak(state, t) >= 7) found.push({ id: 'perfect7' });
+  if (st.shieldsUsed > 0) found.push({ id: 'shield_saved' });
 
   const fresh = award(state, found, t);
   if (goalReached && fresh.some((b) => b.id === 'goal_weight')) {

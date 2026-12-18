@@ -3,7 +3,7 @@ import { load, save, validateImport, requestPersist, defaultState } from './stor
 import {
   today, addDays, diffDays, fmtDate, fmtShort, fmtTime, parseTime, round5, e1rm, esc, uid, plates, DAY_FULL, clamp,
 } from './util.js';
-import { LIFTS, LIFT_ORDER, ACCESSORY_SLOTS, nextSession, weekSessions, weekLabel, advance, syncPlan, accName } from './plan.js';
+import { LIFTS, LIFT_ORDER, ACCESSORY_SLOTS, nextSession, weekSessions, weekLabel, advance, syncPlan, accName, freshStart } from './plan.js';
 import {
   realSessions, streakInfo, weekProgress, avg7, latestWeight, weightSeries, sessionE1rm, e1rmHistory, bestE1rm,
   trialHistory, bestTrial, totalMiles, bestStreakInRange, mobilityStreak,
@@ -14,6 +14,9 @@ import { IntervalTimer, unlockAudio, vibrate, beep } from './timer.js';
 import { confetti } from './confetti.js';
 import { MobilitySession, sessionExercises, targetText, variant } from './mobility.js';
 import { DEFAULT_ROUTINE, MOBILITY_SECTIONS } from './mobility-data.js';
+import {
+  computeXp, rankFor, nextRank, dayRings, perfectStreak, rollChest, daysSinceLastSession, COMEBACK_DAYS, XP, CHEST_TIERS,
+} from './xp.js';
 
 let state = load();
 let view = { name: state.onboarded ? 'home' : 'onboard' };
@@ -73,6 +76,7 @@ function render() {
   const td = hw && hw.querySelector('.hm-today');
   if (td) hw.scrollLeft = Math.max(0, Number(td.getAttribute('x')) - hw.clientWidth + 60);
   else if (hw) hw.scrollLeft = hw.scrollWidth;
+  if (view.name === 'home' || view.name === 'summary') checkLevelUp();
 }
 
 function renderNav() {
@@ -169,21 +173,27 @@ function renderHome() {
   return `
   <div class="screen home">
     <div class="topline"><span class="muted">${fmtDate(t)}</span><span class="pill">${esc(weekLabel(p))}</span></div>
+    ${comebackCard()}
+    ${xpCard()}
+    ${chestBanner()}
     ${extra}
     <div class="card next ${nx.kind}">
       <div class="nx-label">NEXT UP</div>
       <div class="nx-title">${KIND_ICON[nx.kind]} ${esc(sessionHeading(nx))}</div>
       ${nextBody}
+      ${comebackDue() && nx.kind !== 'pt' ? '<div class="cb-note">🔮 Comeback bonus: this session opens an <b>Epic chest</b></div>' : ''}
       <button class="btn huge primary" data-a="start">${startLabel}</button>
       ${nx.kind !== 'pt' ? `<div class="nx-foot"><span class="muted small">Session ${nx.weekIndex + 1} of ${nx.weekLength} this plan week</span><button class="link" data-a="skip">Skip</button></div>` : ''}
     </div>
 
+    ${ringsCard(nx)}
     <div class="card streak ${st.atRisk ? 'risk' : ''}">
       ${flameHtml(st)}
       <div>
         <div class="streak-num">${st.days}<span> day${st.days === 1 ? '' : 's'}</span></div>
         <div class="muted">${st.days ? `streak${st.weeks ? ` · ${st.weeks} week${st.weeks === 1 ? '' : 's'}` : ''}` : 'Log a session to light the flame'}</div>
         <div class="muted small">Best: ${st.best} day${st.best === 1 ? '' : 's'} · never miss twice in a row</div>
+        ${shieldLine(st, wk)}
         ${st.atRisk ? '<div class="risk-text">⚠️ You missed yesterday. Train today to keep it alive!</div>' : st.doneToday ? '<div class="ok-text">✓ Trained today</div>' : ''}
       </div>
     </div>
@@ -194,10 +204,6 @@ function renderHome() {
       <div class="stat"><div class="stat-big">${wk.done}<span>/6</span></div><div class="stat-lbl">this week<div class="dots">${dots}</div></div></div>
     </div>
 
-    <div class="quick">
-      <button class="btn quickbtn ${w ? 'done' : ''}" data-a="weight">⚖️<span>${w ? `${w} lb ✓` : 'Log weight'}</span></button>
-      <button class="btn quickbtn ${mob ? 'done' : ''}" data-a="mobility">🧘<span>${mob ? 'Mobility ✓' : mobResumable() ? `Resume ${state.mobDraft.exIdx + 1}/${mobCount(state.mobDraft.finisher)}` : 'Start mobility'}</span></button>
-    </div>
     ${mob ? '' : '<div class="center"><button class="link" data-a="mobQuick">Did your mobility on your own? Quick check-off</button></div>'}
     ${weightLine()}
   </div>`;
@@ -456,6 +462,15 @@ function finishSession() {
     if (dr.passed) rec.prs.push('PT TEST PASSED! 🦅');
   }
 
+  const gap = daysSinceLastSession(state, t);
+  rec.comeback = gap != null && gap >= COMEBACK_DAYS;
+  if (rec.comeback) {
+    rec.prs.unshift(`COMEBACK! First session in ${gap} days 🔄`);
+    badgeCands.push({ id: 'comeback', key: `comeback:${rec.id}`, text: `Back after ${gap} days off` });
+  }
+  rec.chest = rollChest(Math.random, rec.comeback || d.kind === 'pt' ? 3 : 0);
+  rec.chestOpened = false;
+  rec.xpBefore = computeXp(state, t).total;
   state.sessions.push(rec);
   rec.notesPlan = advance(state, t);
   state.draft = null;
@@ -536,6 +551,7 @@ function renderSummary() {
     </div>
     <div class="statgrid">${stats.map(([v, l]) => `<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('')}</div>
     ${rec.prs.length ? `<div class="card prs">${rec.prs.map((p) => `<div class="pr">🏆 ${esc(p)}</div>`).join('')}</div>` : ''}
+    ${summaryXp(rec, fresh)}
     ${fresh.length ? `<div class="card"><h3>Badges unlocked!</h3>${fresh.map((b) => `<div class="unlocked"><span class="bicon">${BADGE_BY_ID[b.id].icon}</span><div><b>${esc(BADGE_BY_ID[b.id].name)}</b><br><span class="muted small">${esc(b.text !== BADGE_BY_ID[b.id].name ? b.text : BADGE_BY_ID[b.id].desc)}</span></div></div>`).join('')}</div>` : ''}
     <div class="card streak">
       ${flameHtml(st)}
@@ -714,6 +730,7 @@ function renderSettings() {
     <div class="card"><h3>Schedule</h3>
       <div class="field"><label>Rest / catch-up day</label><select data-s="restDay" data-type="int">${DAY_FULL.map((d, i) => `<option value="${i}" ${i === s.restDay ? 'selected' : ''}>${d}</option>`).join('')}</select>
       <p class="muted small">Sessions roll in order (Lift A → Run 1 → Lift B → Run 2 → Lift C → Run 3). This day doesn't count against your streak.</p></div>
+      <button class="btn ghost" data-a="freshStartModal">🔄 Fresh start (after time off)</button>
       <details><summary class="muted small">Adjust plan position (if something got out of sync)</summary>
         <div class="field"><label>Phase</label><select id="adjMode"><option value="pt" ${p.mode === 'pt' ? 'selected' : ''}>PT test block</option><option value="ongoing" ${p.mode === 'ongoing' ? 'selected' : ''}>Ongoing cycle</option></select></div>
         <div class="two">
@@ -760,6 +777,7 @@ function closeModal() {
   $modal.innerHTML = '';
   const f = $modal._onClose; $modal._onClose = null;
   if (f) f();
+  if (celebQueue.length) { const [h, l] = celebQueue.shift(); setTimeout(() => showCelebration(h, l), 250); }
 }
 
 function weightModal() {
@@ -847,14 +865,12 @@ function nextHint(b) {
 
 function celebrate(list) {
   if (!list.length) return;
-  confetti(2);
-  buzz([60, 40, 60, 40, 200]);
-  openModal(`
+  showCelebration(`
     <div class="center"><h2>🎉 Unlocked!</h2></div>
     ${list.map((b) => `<div class="unlocked big"><span class="bicon">${BADGE_BY_ID[b.id].icon}</span><div><b>${esc(BADGE_BY_ID[b.id].name)}</b><br><span class="muted small">${esc(b.text)}</span></div></div>`).join('')}
     ${list.some((b) => b.id === 'goal_weight') ? `<p class="center">You hit your goal! Your new goal is to <b>maintain ${state.settings.goal.min}–${state.settings.goal.max} lb</b>. You can change it in Settings.</p>` : ''}
     <button class="btn big primary" data-a="closeModal">AWESOME</button>
-  `);
+  `, 2);
 }
 
 function yearReviewModal(y) {
@@ -885,6 +901,164 @@ function yearReviewModal(y) {
     ${badges.length ? `<h3>Badges earned (${badges.length})</h3><div class="mini-badges">${badges.map((b) => `<span title="${esc(b.text)}">${BADGE_BY_ID[b.id].icon}</span>`).join('')}</div>` : ''}
     ${prs.length ? `<h3>PRs</h3>${prs.slice(-10).map((b) => `<div class="small">🏆 ${esc(b.text)}</div>`).join('')}` : ''}
     <button class="btn big primary" data-a="closeModal">ON TO THE NEXT YEAR 💪</button>
+  `);
+}
+
+// ================= XP, RINGS, CHESTS, COMEBACK =================
+const celebQueue = [];
+function showCelebration(html, level = 1) {
+  if ($modal.classList.contains('show')) { celebQueue.push([html, level]); return; }
+  confetti(level);
+  buzz([60, 40, 60, 40, 200]);
+  openModal(html);
+}
+
+function xpCard() {
+  const x = computeXp(state);
+  const r = rankFor(x.level), nr = nextRank(x.level);
+  const pct = Math.round((x.into / x.need) * 100);
+  const sessions = Math.max(1, Math.ceil(x.toNext / XP.lift));
+  return `<button class="card xpcard" data-a="xpInfo">
+    <div class="xp-top"><span class="rank-pill">${esc(r.short)}</span><b>${esc(r.name)}</b><span class="xp-lv">Lv ${x.level}</span></div>
+    <div class="xp-bar"><i style="width:${pct}%"></i></div>
+    <div class="muted small">${x.into} / ${x.need} XP · <b class="xp-hot">${x.toNext} XP</b> to Lv ${x.level + 1} (≈${sessions} session${sessions === 1 ? '' : 's'})${nr ? ` · ${esc(nr.short)} at Lv ${nr.at}` : ''}</div>
+  </button>`;
+}
+
+function ring(done, color, icon, label, sub, action) {
+  const C = (2 * Math.PI * 30).toFixed(1);
+  return `<button class="ring ${done ? 'done' : ''}" ${action ? `data-a="${action}"` : ''}>
+    <span class="ring-svg"><svg viewBox="0 0 72 72"><circle cx="36" cy="36" r="30" class="ring-track"/>
+      <circle cx="36" cy="36" r="30" class="ring-fill" stroke="${color}" stroke-dasharray="${done ? C : 0} ${C}" transform="rotate(-90 36 36)"/></svg>
+      <span class="ring-icon">${done ? '✓' : icon}</span></span>
+    <b>${label}</b><small>${sub}</small>
+  </button>`;
+}
+function ringsCard(nx) {
+  const t = today();
+  const r = dayRings(state, t);
+  const n = [r.train, r.mobility, r.weigh].filter(Boolean).length;
+  const ps = perfectStreak(state, t);
+  const w = state.weights[t];
+  const trainSub = r.trained ? 'Done' : r.rest ? 'Rest day' : 'Tap to start';
+  const mobSub = r.mobility ? 'Done' : mobResumable() ? `Resume ${state.mobDraft.exIdx + 1}/${mobCount(state.mobDraft.finisher)}` : 'Tap to start';
+  return `<div class="card rings ${r.perfect ? 'perfect' : ''}">
+    <div class="rings-head"><b>TODAY · ${n}/3 RINGS</b>${ps ? `<span>☀️ ${ps}-day perfect streak</span>` : ''}</div>
+    <div class="ring-row">
+      ${ring(r.train, '#ff7a1a', '🏋️', 'Train', trainSub, r.train ? '' : 'start')}
+      ${ring(r.mobility, '#3fb8ff', '🧘', 'Mobility', mobSub, 'mobility')}
+      ${ring(r.weigh, '#3ddc84', '⚖️', 'Weigh-in', w ? `${w} lb` : 'Tap to log', 'weight')}
+    </div>
+    <div class="rings-foot">${r.perfect ? `☀️ <b>PERFECT DAY!</b> +${XP.perfectDay} XP` : `Close all 3 for a <b>Perfect Day</b> (+${XP.perfectDay} XP)`}</div>
+  </div>`;
+}
+
+function shieldLine(st, wk) {
+  const icons = Array.from({ length: 3 }, (_, i) => `<span class="shield ${i < st.shields ? 'on' : ''}">🛡️</span>`).join('');
+  const need = Math.max(0, 5 - wk.done);
+  const msg = st.shields >= 3 ? 'Shields full: a missed day can\'t break your streak'
+    : need ? `${need} more session${need === 1 ? '' : 's'} this week = +1 streak shield`
+    : 'Shield locked in for this week ✓';
+  return `<div class="shields">${icons}<span class="muted small">${msg}</span></div>`;
+}
+
+function chestBanner() {
+  const rec = [...state.sessions].reverse().find((x) => x.chest && !x.chestOpened && !x.skipped);
+  if (!rec) return '';
+  return `<button class="card banner chest-banner" data-a="openChest" data-id="${rec.id}"><span class="wiggle">🎁</span><div><b>Unopened bonus chest!</b><br><span class="muted small">From ${esc(rec.title || 'your last session')}. Tap to open.</span></div></button>`;
+}
+
+function summaryXp(rec, fresh) {
+  const x = computeXp(state);
+  const base = rec.kind === 'pt' ? XP.pt : rec.kind === 'lift' ? XP.lift : XP.run;
+  const pct = Math.round((x.into / x.need) * 100);
+  const chest = !rec.chest ? '' : rec.chestOpened
+    ? `<div class="chest open tier-${rec.chest.tier.toLowerCase()}"><span class="chest-icon">${rec.chest.icon}</span><div><b>${esc(rec.chest.tier)}!</b><br>+${rec.chest.xp} XP bonus</div></div>`
+    : `<button class="chest closed" data-a="openChest" data-id="${rec.id}"><span class="chest-icon wiggle">${rec.comeback ? '🔮' : '🎁'}</span><div><b>TAP TO OPEN</b><br><span class="muted small">${rec.comeback ? 'Comeback chest: guaranteed Epic or better' : 'Bonus chest: what\'s inside?'}</span></div></button>`;
+  return `<div class="card xpsum">
+    <div class="xp-lines"><span>+${base} XP session</span>${fresh.length ? `<span>+${fresh.length * XP.badge} XP badges</span>` : ''}</div>
+    ${chest}
+    <div class="xp-top"><span class="rank-pill">${esc(rankFor(x.level).short)}</span><b>Lv ${x.level}</b><span class="muted small">${x.toNext} XP to Lv ${x.level + 1}</span></div>
+    <div class="xp-bar"><i style="width:${pct}%"></i></div>
+  </div>`;
+}
+
+function checkLevelUp() {
+  const x = computeXp(state);
+  if (state.lastLevel == null) {
+    state.lastLevel = x.level;
+    persist();
+    if (!x.total) return;
+    const r = rankFor(x.level);
+    showCelebration(`<div class="center"><div class="hero-emoji">🎖️</div><h2>New: XP & ranks</h2>
+      <p>Everything you've already logged counts. You start as <b>${esc(r.name)}</b> (Lv ${x.level}, ${x.total} XP).</p>
+      <p class="muted small">Earn XP for every session, mobility, weigh-in, badge and Perfect Day. Level up to get promoted. Every session also drops a mystery bonus chest.</p></div>
+      <button class="btn big primary" data-a="closeModal">LET'S GO</button>`, 1);
+    return;
+  }
+  if (x.level > state.lastLevel) {
+    const oldRank = rankFor(state.lastLevel).name;
+    state.lastLevel = x.level;
+    persist();
+    const r = rankFor(x.level);
+    const promoted = r.name !== oldRank;
+    if (state.settings.sound) { unlockAudio(); beep(523, 0.12); setTimeout(() => beep(659, 0.12), 130); setTimeout(() => beep(784, 0.12), 260); setTimeout(() => beep(1046, 0.4), 390); }
+    showCelebration(`<div class="center"><div class="hero-emoji pop">${promoted ? '🎖️' : '⬆️'}</div>
+      <h2>${promoted ? 'PROMOTED!' : `LEVEL ${x.level}!`}</h2>
+      ${promoted ? `<p class="promo-rank">${esc(r.name)}</p>` : ''}
+      <p class="muted">Level ${x.level} · ${x.toNext} XP to the next level</p></div>
+      <button class="btn big primary" data-a="closeModal">${promoted ? 'HOOAH 🫡' : 'KEEP GOING 💪'}</button>`, promoted ? 3 : 2);
+  } else if (x.level < state.lastLevel) {
+    state.lastLevel = x.level; // e.g. after an undo
+    persist();
+  }
+}
+
+function lastSessionDate() {
+  const ds = realSessions(state).map((x) => x.date).sort();
+  return ds.length ? ds[ds.length - 1] : null;
+}
+function comebackDue() {
+  const gap = daysSinceLastSession(state);
+  return gap != null && gap >= COMEBACK_DAYS;
+}
+function comebackCard() {
+  if (!comebackDue()) return '';
+  const last = lastSessionDate();
+  const fs = (state.freshStarts || []).filter((f) => f.date > last);
+  if (fs.length || state.comebackDismissed === last) return '';
+  const gap = daysSinceLastSession(state);
+  const st = streakInfo(state);
+  const pv = freshPreview();
+  return `<div class="card comeback">
+    <div class="cb-emoji">💪</div>
+    <h2>Welcome back!</h2>
+    <p>It's been <b>${gap} days</b>. No guilt: the best time to restart is today.</p>
+    <ul class="cb-list">
+      <li>📅 A fresh start lines your plan up with today: <b>${esc(pv.label)}</b>, starting with <b>${esc(pv.next)}</b></li>
+      <li>🔮 Your first session back opens an <b>Epic chest</b> and earns <b>The Comeback</b> badge</li>
+      <li>🔥 Your best streak (${st.best} day${st.best === 1 ? '' : 's'}) stays on record. Start a new one today.</li>
+    </ul>
+    <button class="btn huge primary" data-a="freshStartModal">FRESH START ▶︎</button>
+    <div class="center"><button class="link" data-a="dismissComeback">Keep my current plan instead</button></div>
+  </div>`;
+}
+function freshPreview(easeTm = false) {
+  const c = clone(state);
+  const notes = freshStart(c, today(), { easeTm });
+  const nx = nextSession(c);
+  return { label: weekLabel(c.plan), next: sessionHeading(nx), notes };
+}
+function freshStartModal() {
+  const gap = daysSinceLastSession(state) || 0;
+  const pv = freshPreview();
+  openModal(`
+    <h3>🔄 Fresh start</h3>
+    <p>${pv.notes.map(esc).join('<br>')}</p>
+    <p class="muted small">Next up: <b>${esc(pv.next)}</b>. Your history, badges and best streak stay exactly as they are.</p>
+    <label class="toggle-row"><input type="checkbox" id="fsEase" ${gap >= 21 ? 'checked' : ''}><span>Ease back in: lower Training Maxes 10%<br><span class="muted small">${gap >= 21 ? 'Recommended after 3+ weeks off.' : 'Usually not needed after less than 3 weeks off.'}</span></span></label>
+    <button class="btn big primary" data-a="applyFreshStart">START FRESH 🚀</button>
+    <button class="btn ghost" data-a="closeModal">Cancel</button>
   `);
 }
 
@@ -1268,6 +1442,53 @@ const actions = {
     toast('Routine reset');
   },
   reloadApp() { location.reload(); },
+  openChest(el) {
+    const rec = state.sessions.find((x) => x.id === el.dataset.id);
+    if (!rec || !rec.chest || rec.chestOpened) return;
+    rec.chestOpened = true;
+    const c = rec.chest;
+    const big = c.tier === 'Epic' || c.tier === 'JACKPOT';
+    if (c.tier === 'JACKPOT') {
+      const got = award(state, [{ id: 'jackpot', key: `jackpot:${rec.id}`, text: `Jackpot! +${c.xp} XP` }]);
+      rec.badgeKeys = [...(rec.badgeKeys || []), ...got.map((b) => b.key)];
+    }
+    persist();
+    if (state.settings.sound) { unlockAudio(); beep(660, 0.08); beep(880, 0.08, 0.09); beep(1175, big ? 0.5 : 0.25, 0.18); if (big) beep(1568, 0.5, 0.45); }
+    buzz(big ? [80, 50, 80, 50, 300] : [60]);
+    confetti(big ? 3 : 1);
+    render();
+    if (view.name !== 'summary') {
+      showCelebration(`<div class="center"><div class="hero-emoji pop">${c.icon}</div><h2>${esc(c.tier)}!</h2><p class="promo-rank">+${c.xp} XP</p></div>
+        <button class="btn big primary" data-a="closeModal">NICE</button>`, big ? 3 : 1);
+    }
+  },
+  xpInfo() {
+    const x = computeXp(state);
+    const b = x.breakdown;
+    const nr = nextRank(x.level);
+    openModal(`
+      <div class="center"><div class="hero-emoji">🎖️</div><h3>${esc(rankFor(x.level).name)} · Lv ${x.level}</h3>
+      <p class="muted">${x.total.toLocaleString()} XP total${nr ? ` · ${esc(nr.name)} at Lv ${nr.at}` : ''}</p></div>
+      <div class="hist"><span>Sessions</span><b>${b.sessions}</b></div>
+      <div class="hist"><span>Bonus chests</span><b>${b.chests}</b></div>
+      <div class="hist"><span>Mobility</span><b>${b.mobility}</b></div>
+      <div class="hist"><span>Weigh-ins</span><b>${b.weighIns}</b></div>
+      <div class="hist"><span>Perfect days</span><b>${b.perfect}</b></div>
+      <div class="hist"><span>Badges</span><b>${b.badges}</b></div>
+      <p class="muted small">Lift/run ${XP.lift} · PT test ${XP.pt} · guided mobility ${XP.mobilityGuided} (quick ${XP.mobilityQuick}) · weigh-in ${XP.weighIn} · Perfect Day ${XP.perfectDay} · badge ${XP.badge} · chests 10–250</p>
+      <button class="btn big ghost" data-a="closeModal">Close</button>
+    `);
+  },
+  freshStartModal() { freshStartModal(); },
+  applyFreshStart() {
+    const easeTm = !!document.getElementById('fsEase')?.checked;
+    const notes = freshStart(state, today(), { easeTm });
+    closeModal();
+    commit();
+    window.scrollTo(0, 0);
+    toast('Fresh start! ' + (notes[0] || ''), 4500);
+  },
+  dismissComeback() { state.comebackDismissed = lastSessionDate(); commit(); },
   tmHelper(el) { tmHelperModal(el.dataset.lift); },
   tmQuick(el) { tmQuickModal(el.dataset.lift, false); },
   useTM() {

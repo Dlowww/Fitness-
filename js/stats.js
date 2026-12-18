@@ -18,11 +18,18 @@ export function isPlannedDay(state, d) {
 
 // "Never miss twice": the streak survives one missed planned day, but not two in a row.
 // Rest days and test-day waiting periods are neutral. Length is counted in calendar days.
+// Streak shields: every week with 5+ sessions earns a shield (max 3). A shield is used up
+// automatically when a second missed day in a row would break the streak.
+export const MAX_SHIELDS = 3;
+export const SHIELD_WEEK_SESSIONS = 5;
 export function streakInfo(state, t = today()) {
   const done = sessionDays(state);
-  if (!done.size) return { days: 0, weeks: 0, best: state.bestStreak || 0, atRisk: false, start: null, doneToday: false };
+  if (!done.size) return { days: 0, weeks: 0, best: state.bestStreak || 0, atRisk: false, start: null, doneToday: false, shields: 0, shieldsUsed: 0, lastDone: null };
+  const perDay = {};
+  for (const x of realSessions(state)) perDay[x.date] = (perDay[x.date] || 0) + 1;
   const first = [...done].sort()[0];
-  let start = null, misses = 0, best = 0, lastDone = null;
+  const restDay = state.settings.restDay;
+  let start = null, misses = 0, best = 0, lastDone = null, shields = 0, shieldsUsed = 0, weekCount = 0;
   for (let d = first; d <= t; d = addDays(d, 1)) {
     if (done.has(d)) {
       if (!start) start = d;
@@ -33,15 +40,23 @@ export function streakInfo(state, t = today()) {
     } else {
       misses += 1;
       if (misses >= 2 && start) {
-        best = Math.max(best, diffDays(start, lastDone) + 1);
-        start = null;
+        if (shields > 0) { shields -= 1; shieldsUsed += 1; misses = 1; }
+        else {
+          best = Math.max(best, diffDays(start, lastDone) + 1);
+          start = null;
+        }
       }
+    }
+    weekCount += perDay[d] || 0;
+    if (weekday(d) === restDay) { // last day of the week
+      if (weekCount >= SHIELD_WEEK_SESSIONS) shields = Math.min(MAX_SHIELDS, shields + 1);
+      weekCount = 0;
     }
   }
   const days = start ? diffDays(start, t) + 1 : 0;
   best = Math.max(best, days, state.bestStreak || 0);
   return {
-    days, weeks: Math.floor(days / 7), best, start,
+    days, weeks: Math.floor(days / 7), best, start, shields, shieldsUsed, lastDone,
     atRisk: !!start && misses === 1 && !done.has(t),
     doneToday: done.has(t),
   };

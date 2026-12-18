@@ -367,3 +367,55 @@ details summary { padding: 8px 0; cursor: pointer; }
 .mmove { display: flex; flex-direction: column; gap: 4px; }
 .mmove button { background: var(--card2); border: 0; color: var(--text); width: 44px; height: 30px; border-radius: 8px; font-size: 13px; }
 .mmove button:disabled { opacity: .25; }
+
+/* ===== XP, ranks, rings, shields, chests, comeback (v1.2) ===== */
+.xpcard { display: block; width: 100%; text-align: left; font: inherit; color: var(--text); cursor: pointer; }
+.xpcard { padding: 14px 16px; }
+.xp-top { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.xp-top b { flex: 1; font-size: 17px; }
+.xp-lv { font-weight: 900; color: var(--accent2); font-size: 18px; }
+.rank-pill { background: linear-gradient(135deg, #3a6df0, #1c3fa8); color: #fff; font-weight: 900; font-size: 13px; padding: 4px 9px; border-radius: 8px; letter-spacing: .5px; border: 1px solid #6d93ff; }
+.xp-bar { height: 12px; background: var(--card2); border-radius: 99px; overflow: hidden; margin-bottom: 6px; }
+.xp-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); border-radius: 99px; transition: width .6s ease; min-width: 4px; }
+.xp-hot { color: var(--accent2); }
+
+.rings .rings-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; letter-spacing: 1px; color: var(--muted); margin-bottom: 8px; gap: 8px; flex-wrap: wrap; }
+.rings .rings-head span { color: var(--accent2); letter-spacing: 0; font-weight: 700; }
+.ring-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.ring { background: none; border: 0; color: var(--text); font: inherit; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0; cursor: pointer; min-height: 120px; }
+.ring-svg { position: relative; width: 76px; height: 76px; }
+.ring-svg svg { width: 100%; height: 100%; }
+.ring-track { fill: none; stroke: var(--card2); stroke-width: 8; }
+.ring-fill { fill: none; stroke-width: 8; stroke-linecap: round; transition: stroke-dasharray .6s ease; }
+.ring-icon { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 26px; }
+.ring.done .ring-icon { font-size: 30px; font-weight: 900; color: var(--green); }
+.ring b { font-size: 15px; }
+.ring small { color: var(--muted); font-size: 12px; text-align: center; }
+.rings-foot { text-align: center; font-size: 14px; color: var(--muted); margin-top: 6px; }
+.rings.perfect { border-color: rgba(255, 210, 63, .7); background: linear-gradient(135deg, #2b2410, var(--card)); }
+.rings.perfect .rings-foot { color: #ffd23f; }
+
+.shields { display: flex; align-items: center; gap: 4px; margin-top: 10px; flex-wrap: wrap; }
+.shield { font-size: 20px; filter: grayscale(1); opacity: .3; }
+.shield.on { filter: none; opacity: 1; }
+.shields .muted { margin-left: 6px; flex: 1; min-width: 150px; }
+
+.chest-banner { border-color: rgba(63, 184, 255, .6); background: linear-gradient(135deg, #0f2333, var(--card)); }
+.wiggle { display: inline-block; animation: wiggle 1.6s ease-in-out infinite; }
+@keyframes wiggle { 0%, 60%, 100% { transform: rotate(0); } 70% { transform: rotate(-12deg) scale(1.1); } 80% { transform: rotate(12deg) scale(1.1); } 90% { transform: rotate(-6deg); } }
+.xpsum .xp-lines { display: flex; gap: 14px; flex-wrap: wrap; color: var(--green); font-weight: 800; margin-bottom: 10px; }
+.chest { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px; border-radius: 14px; margin-bottom: 12px; font: inherit; color: var(--text); text-align: left; }
+.chest.closed { background: linear-gradient(135deg, #1b2c52, #2a1b4d); border: 2px dashed #6d93ff; cursor: pointer; min-height: 76px; }
+.chest.open { background: var(--card2); border: 2px solid var(--line); animation: pop .35s ease-out; }
+.chest-icon { font-size: 42px; }
+.chest.tier-uncommon { border-color: var(--green); }
+.chest.tier-rare { border-color: var(--blue); }
+.chest.tier-epic { border-color: #b36dff; background: linear-gradient(135deg, #2a1b4d, var(--card2)); }
+.chest.tier-jackpot { border-color: #ffd23f; background: linear-gradient(135deg, #3b2e05, #2a1b4d); }
+.promo-rank { font-size: 24px; font-weight: 900; color: var(--accent2); margin: 4px 0; }
+
+.comeback { border-color: rgba(61, 220, 132, .6); background: linear-gradient(160deg, #10291c, var(--card) 70%); }
+.comeback .cb-emoji { font-size: 44px; }
+.cb-list { padding-left: 0; list-style: none; margin: 10px 0 0; }
+.cb-list li { padding: 6px 0; font-size: 15px; }
+.cb-note { font-size: 14px; color: var(--green); margin-top: 6px; }

@@ -38,4 +38,9 @@ Enter your Training Maxes. If you don't know them, tap **Calculate** and type a 
 - **Logged something wrong?** Progress → History → **Undo** on the latest session.
 - **Plan out of sync?** Settings → Schedule → "Adjust plan position".
 - **Mobility:** tap **Mobility** for the guided routine (one exercise per screen, timers, side switching). Finishing 80% or more checks off the day. Did it on your own? Use **Quick check-off** under the buttons. Change the routine in **Settings → Mobility routine**.
+- **XP & ranks:** every session, mobility, weigh-in, badge and Perfect Day earns XP. Level up to get promoted from Airman Basic all the way to Chief Master Sergeant of the Air Force. Tap the rank card to see where your XP came from.
+- **Daily rings:** Train, Mobility and Weigh-in. Close all three for a **Perfect Day** (+50 XP). Rest days count as a closed Train ring.
+- **Bonus chests:** every session drops a mystery chest. Tap to open: Common, Uncommon, Rare, Epic or a rare JACKPOT.
+- **Streak shields:** do 5+ sessions in a week to earn a shield (hold up to 3). A shield automatically saves your streak if you miss two days in a row.
+- **Missed a while?** After 5+ days off you'll see a **Welcome back** card. **Fresh start** lines your plan back up with today (and your PT test date) without deleting anything. You can also find it in **Settings → Schedule**. Your first session back earns The Comeback badge and an Epic chest.
 - **Updates:** open the app while online, wait a few seconds, and tap the **"New version ready"** banner on the home screen. No banner? Fully close the app and reopen it (sometimes twice).

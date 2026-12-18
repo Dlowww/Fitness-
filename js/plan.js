@@ -286,3 +286,45 @@ export function syncPlan(state, todayKey, notes = []) {
   }
   return notes;
 }
+
+// "Fresh start" after time off: line the plan back up with the calendar.
+// - Next PT test within 8 weeks: jump to the right block week, so the test week still lands on test day.
+// - Otherwise: restart the current 4-week cycle at week 1.
+// - easeTm: lower every Training Max 10% to ease back in.
+export function freshStart(state, todayKey, { easeTm = false } = {}) {
+  const p = state.plan;
+  const s = state.settings;
+  const notes = [];
+  const next = s.nextTestDate;
+  const days = next ? diffDays(todayKey, next) : null;
+  if (days != null && days >= 0 && days <= BLOCK_DAYS) {
+    p.mode = 'pt';
+    p.testDate = next;
+    p.ptWeek = clamp(9 - Math.ceil(Math.max(days, 1) / 7), 1, 8);
+    notes.push(`PT test ${next} is ${days} days away — restarting at week ${p.ptWeek} of 8 so your taper lands on test day.`);
+  } else {
+    if (p.mode === 'pt') {
+      p.mode = 'ongoing';
+      p.ongoingWeek = p.ongoingWeek > 0 ? Math.ceil(p.ongoingWeek / 4) * 4 + 1 : 1;
+      p.cycleLiftB = 'squat';
+    } else {
+      p.ongoingWeek = Math.floor((Math.max(p.ongoingWeek, 1) - 1) / 4) * 4 + 1;
+    }
+    state.pending.cycleTM = false;
+    notes.push('Restarting your current cycle at week 1.');
+  }
+  p.idx = 0;
+  state.draft = null;
+  if (easeTm) {
+    for (const lift of Object.keys(s.tm)) {
+      const tm = s.tm[lift];
+      if (!tm) continue;
+      const to = Math.max(45, round5(tm * 0.9));
+      s.tm[lift] = to;
+      state.tmHistory.push({ date: todayKey, lift, from: tm, to, reason: 'Fresh start (eased back in)' });
+    }
+    notes.push('Training Maxes lowered 10% to ease back in.');
+  }
+  state.freshStarts = [...(state.freshStarts || []), { date: todayKey, easeTm }];
+  return notes;
+}
