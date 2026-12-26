@@ -3,9 +3,11 @@ import { today, addDays, diffDays, weekday, e1rm } from './util.js';
 
 export const realSessions = (state) => state.sessions.filter((x) => !x.skipped);
 
+// Days that count toward the streak: sessions and easy conditioning
 export function sessionDays(state) {
   const set = new Set();
   for (const x of realSessions(state)) set.add(x.date);
+  for (const c of state.conditioning || []) set.add(c.date);
   return set;
 }
 
@@ -72,7 +74,57 @@ export function weekProgress(state, d = today()) {
   const ws = weekStart(state, d);
   const we = addDays(ws, 6);
   const list = realSessions(state).filter((x) => x.date >= ws && x.date <= we);
-  return { done: list.length, target: 6, start: ws, end: we, sessions: list };
+  const cond = conditioningWeek(state, d);
+  return { done: list.length, target: 6, start: ws, end: we, sessions: list, cond: cond.count, condTarget: 3 };
+}
+
+// ---------- Easy conditioning ----------
+export const COND_TARGET = 3;
+export function conditioningWeek(state, d = today()) {
+  const ws = weekStart(state, d);
+  const we = addDays(ws, 6);
+  const list = (state.conditioning || []).filter((c) => c.date >= ws && c.date <= we);
+  return { count: list.length, minutes: list.reduce((a, c) => a + (Number(c.minutes) || 0), 0), list, start: ws, end: we };
+}
+// Full (3/3) weeks in a row, counting back from the last finished week (this week counts once it is full)
+export function conditioningWeeksInARow(state, d = today()) {
+  let ws = weekStart(state, d);
+  let n = 0;
+  if (conditioningWeek(state, ws).count >= COND_TARGET) n++;
+  ws = addDays(ws, -7);
+  while (conditioningWeek(state, ws).count >= COND_TARGET) { n++; ws = addDays(ws, -7); }
+  return n;
+}
+export function bestConditioningRun(state) {
+  const list = state.conditioning || [];
+  if (!list.length) return 0;
+  const dates = list.map((c) => c.date).sort();
+  let ws = weekStart(state, dates[0]);
+  const end = weekStart(state, dates[dates.length - 1]);
+  let best = 0, run = 0;
+  for (; ws <= end; ws = addDays(ws, 7)) {
+    run = conditioningWeek(state, ws).count >= COND_TARGET ? run + 1 : 0;
+    best = Math.max(best, run);
+  }
+  return best;
+}
+// Minutes to aim for: 20–30 until 3 full weeks in a row have been logged, then 30–45
+export function conditioningTarget(state, d = today()) {
+  const prevRun = conditioningWeeksInARowBefore(state, d);
+  return prevRun >= 3 ? { min: 30, max: 45, def: 35 } : { min: 20, max: 30, def: 25 };
+}
+function conditioningWeeksInARowBefore(state, d) {
+  let ws = addDays(weekStart(state, d), -7), n = 0;
+  while (conditioningWeek(state, ws).count >= COND_TARGET) { n++; ws = addDays(ws, -7); }
+  return n;
+}
+
+// ---------- Nutrition ----------
+export function nutritionWeek(state, d = today()) {
+  const ws = weekStart(state, d);
+  let yes = 0;
+  for (let i = 0; i < 7; i++) if ((state.nutrition || {})[addDays(ws, i)] === true) yes++;
+  return { yes, of: 7 };
 }
 
 export function avg7(state, d = today()) {
@@ -135,6 +187,15 @@ export function trialHistory(state, kind) {
 export function bestTrial(state, kind, excludeId) {
   const list = trialHistory(state, kind).filter((t) => t.id !== excludeId);
   return list.length ? Math.min(...list.map((t) => t.sec)) : null;
+}
+// Fastest single 400 m repeat
+export function best400(state, excludeId) {
+  let best = null;
+  for (const x of realSessions(state)) {
+    if (x.id === excludeId || !x.run || !x.run.reps) continue;
+    for (const r of x.run.reps) if (r.dist === 400 && r.sec && (best == null || r.sec < best)) best = r.sec;
+  }
+  return best;
 }
 export function bestMax(state, field, excludeDate) {
   let best = null;

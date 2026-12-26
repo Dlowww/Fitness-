@@ -6,7 +6,7 @@ import { realSessions, isPlannedDay } from './stats.js';
 export const XP = {
   lift: 100, run: 100, pt: 500,
   mobilityGuided: 60, mobilityQuick: 30,
-  weighIn: 15, perfectDay: 50, badge: 25,
+  weighIn: 15, perfectDay: 50, badge: 25, conditioning: 40, nutrition: 20,
 };
 
 // Promotions as you level up
@@ -46,7 +46,10 @@ export function dayRings(state, d, sessionDates) {
   const rest = !trained && !isPlannedDay(state, d);
   const mobility = !!(state.mobility || {})[d];
   const weigh = !!(state.weights || {})[d];
-  return { trained, rest, train: trained || rest, mobility, weigh, perfect: (trained || rest) && mobility && weigh };
+  const food = (state.nutrition || {})[d] === true;
+  const since = state.settings && state.settings.nutritionSince;
+  const needFood = !!since && d >= since;
+  return { trained, rest, train: trained || rest, mobility, weigh, food, needFood, perfect: (trained || rest) && mobility && weigh && (!needFood || food) };
 }
 function activeDays(state, t) {
   const set = new Set();
@@ -83,7 +86,9 @@ export function sessionXp(rec) {
   return base + (rec.chestOpened && rec.chest ? rec.chest.xp : 0);
 }
 export function computeXp(state, t = today()) {
-  const b = { sessions: 0, chests: 0, mobility: 0, weighIns: 0, perfect: 0, badges: 0 };
+  const b = { sessions: 0, chests: 0, mobility: 0, weighIns: 0, conditioning: 0, nutrition: 0, perfect: 0, badges: 0 };
+  b.conditioning = (state.conditioning || []).filter((c) => c.date <= t).length * XP.conditioning;
+  b.nutrition = Object.keys(state.nutrition || {}).filter((d) => d <= t && state.nutrition[d] === true).length * XP.nutrition;
   for (const x of realSessions(state)) {
     if (x.date > t) continue;
     b.sessions += sessionXp(x) - (x.chestOpened && x.chest ? x.chest.xp : 0);

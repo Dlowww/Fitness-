@@ -1,7 +1,7 @@
 // Achievement definitions and the logic that awards them.
 import { today, addDays } from './util.js';
 import { perfectDays, bestPerfectStreak } from './xp.js';
-import { realSessions, streakInfo, weekStart, isPlannedDay, sessionDays, avg7, trialHistory, bestMobilityStreak } from './stats.js';
+import { realSessions, streakInfo, weekStart, isPlannedDay, sessionDays, avg7, trialHistory, bestMobilityStreak, bestConditioningRun } from './stats.js';
 
 export const BADGES = [
   { id: 'first_session', icon: '🎯', name: 'First Step', desc: 'Log your first session' },
@@ -40,6 +40,15 @@ export const BADGES = [
   { id: 'perfect7', icon: '🌈', name: 'Perfect Week', desc: '7 perfect days in a row' },
   { id: 'shield_saved', icon: '🛡️', name: 'Saved by the Shield', desc: 'A streak shield saved your streak' },
   { id: 'jackpot', icon: '🎰', name: 'Jackpot', desc: 'Open a jackpot bonus chest', repeat: true },
+  { id: 'rep1600', icon: '🏁', name: 'First 1,600 m', desc: 'Finish your first 1,600 m repeat session' },
+  { id: 'rep2400', icon: '🏃', name: 'First 2,400 m', desc: 'Finish your first 2,400 m repeat session' },
+  { id: 'rep3200', icon: '🦌', name: 'First 3,200 m', desc: 'Finish your first 3,200 m repeat session' },
+  { id: 'best_400', icon: '⚡', name: 'Fastest 400', desc: 'Run a new fastest 400 m repeat', repeat: true },
+  { id: 'cond_week', icon: '🚶', name: 'Easy 3/3', desc: 'First full week of easy conditioning (3 of 3)' },
+  { id: 'cond4', icon: '🥾', name: '4 Easy Weeks', desc: 'Easy conditioning 3/3 for 4 weeks in a row' },
+  { id: 'cond12', icon: '🏔️', name: '12 Easy Weeks', desc: 'Easy conditioning 3/3 for 12 weeks in a row' },
+  { id: 'seventh', icon: '7️⃣', name: '7th Week Done', desc: 'Finish all three lifts of your first 7th Week' },
+  { id: 'tm_pass', icon: '🎯', name: 'TM Test Passed', desc: '5 strong reps at your Training Max on all three lifts of a TM test week', repeat: true },
 ];
 export const BADGE_BY_ID = Object.fromEntries(BADGES.map((b) => [b.id, b]));
 
@@ -136,6 +145,27 @@ export function evaluate(state, t = today()) {
   if (mb >= 7) found.push({ id: 'mob7' });
   if (mb >= 30) found.push({ id: 'mob30' });
   if (Object.values(state.mobility || {}).filter(Boolean).length >= 100) found.push({ id: 'mob100' });
+
+  // 5/3/1 Forever: repeat runs, easy conditioning, 7th Weeks
+  for (const [id, m] of [['rep1600', 1600], ['rep2400', 2400], ['rep3200', 3200]]) {
+    if (sessions.some((x) => x.run && x.run.type === 'repeats' && (x.run.totalM || 0) >= m)) found.push({ id });
+  }
+  const cr = bestConditioningRun(state);
+  if (cr >= 1) found.push({ id: 'cond_week' });
+  if (cr >= 4) found.push({ id: 'cond4' });
+  if (cr >= 12) found.push({ id: 'cond12' });
+  const byWeek = {};
+  for (const x of sessions) if (x.week && x.phase) (byWeek[x.week] = byWeek[x.week] || []).push(x);
+  for (const [wkStart, list] of Object.entries(byWeek)) {
+    const ph = list[0].phase;
+    if (!list.every((x) => x.phase === ph || !x.lift)) continue;
+    const lifts = new Set(list.filter((x) => x.lift).map((x) => x.key));
+    if ((ph === 'tmtest' || ph === 'deload') && ['liftA', 'liftB', 'liftC'].every((k) => lifts.has(k))) found.push({ id: 'seventh' });
+    if (ph === 'tmtest') {
+      const passed = list.filter((x) => x.tmTest && x.tmTest.passed).map((x) => x.key);
+      if (['liftA', 'liftB', 'liftC'].every((k) => passed.includes(k))) found.push({ id: 'tm_pass', key: `tm_pass:${wkStart}`, text: `TM test passed · week of ${wkStart}` });
+    }
+  }
 
   // Rings, shields
   if (perfectDays(state, t).length) found.push({ id: 'perfect_day' });

@@ -36,10 +36,15 @@ Enter your Training Maxes. If you don't know them, tap **Calculate** and type a 
 - **Timer sounds:** keep the phone unlocked during a run. The timer keeps your screen awake. iPhones don't allow vibration from web apps, so you get beeps and a voice ("Run", "Walk") instead.
 - **Missed a day?** Nothing breaks. "Next up" waits for you, and the streak survives one missed day (just never miss twice in a row).
 - **Logged something wrong?** Progress → History → **Undo** on the latest session.
-- **Plan out of sync?** Settings → Schedule → "Adjust plan position".
+- **Your plan (5/3/1 Forever):** weeks follow the calendar (Saturday to Friday) and are built backward from your **PT test date** (Settings → PT test & running). Move the date and the plan recalculates. Settings shows the whole calendar. After the test, the ongoing cycle starts by itself. Finish a week early and the rest of the week is mobility, easy conditioning and rest. Your streak is safe.
+- **Session out of order?** Settings → Schedule → "Change which session is next this week".
+- **Runs:** every run is a total distance in short repeats. Tap START / STOP for each repeat; the app logs your times. From Anchor on, it counts down 3× each repeat's time as rest and beeps when it's up.
+- **Training Maxes** only go up 5 lb (bench, press) or 10 lb (squat, trap bar deadlift): after a passed TM test and when Anchor starts.
+- **Easy conditioning** (walk, bike, vest walk) and **Nutrition on plan** are one-tap logs on the home screen. Both count toward your streak and XP.
+- **Backup from before the update:** your data from before 5/3/1 Forever is saved on the phone. Settings → Backup can save it as a file or restore it.
 - **Mobility:** tap **Mobility** for the guided routine (one exercise per screen, timers, side switching). Finishing 80% or more checks off the day. Did it on your own? Use **Quick check-off** under the buttons. Change the routine in **Settings → Mobility routine**.
 - **XP & ranks:** every session, mobility, weigh-in, badge and Perfect Day earns XP. Level up to get promoted from Airman Basic all the way to Chief Master Sergeant of the Air Force. Tap the rank card to see where your XP came from.
-- **Daily rings:** Train, Mobility and Weigh-in. Close all three for a **Perfect Day** (+50 XP). Rest days count as a closed Train ring.
+- **Daily rings:** Train, Mobility, Weigh-in and Nutrition. Close all four for a **Perfect Day** (+50 XP). Rest days count as a closed Train ring.
 - **Bonus chests:** every session drops a mystery chest. Tap to open: Common, Uncommon, Rare, Epic or a rare JACKPOT.
 - **Streak shields:** do 5+ sessions in a week to earn a shield (hold up to 3). A shield automatically saves your streak if you miss two days in a row.
 - **Missed a while?** After 5+ days off you'll see a **Welcome back** card. **Fresh start** lines your plan back up with today (and your PT test date) without deleting anything. You can also find it in **Settings → Schedule**. Your first session back earns The Comeback badge and an Epic chest.

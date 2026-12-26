@@ -1,7 +1,7 @@
 // Run with: node tests/xp.test.js
 import assert from 'node:assert/strict';
 import { defaultState } from '../js/store.js';
-import { syncPlan, freshStart, nextSession, weekLabel } from '../js/plan.js';
+import { syncPlan, freshStart, nextSession, migrateToForever } from '../js/plan.js';
 import { streakInfo } from '../js/stats.js';
 import { levelFromXp, computeXp, rankFor, nextRank, rollChest, dayRings, perfectDays, perfectStreak, daysSinceLastSession, CHEST_TIERS } from '../js/xp.js';
 import { addDays } from '../js/util.js';
@@ -25,30 +25,24 @@ assert.ok(counts.JACKPOT > 200 && counts.JACKPOT < 700, JSON.stringify(counts));
 for (let i = 0; i < 500; i++) assert.ok(['Epic', 'JACKPOT'].includes(rollChest(Math.random, 3).tier));
 assert.equal(CHEST_TIERS.reduce((a, t) => a + t.p, 0).toFixed(2), '1.00');
 
-// Fresh start on Dec 18 -> PT week 5 of 8 (test Jan 15, 28 days away)
+// Fresh start: the calendar picks the week; it restarts the week from Lift A
 let s = defaultState();
 s.settings.tm = { bench: 150, squat: 200, press: 100, deadlift: 250 };
-s.settings.nextTestDate = '2027-01-15';
-syncPlan(s, '2026-11-17');
-s.sessions.push({ id: 'a', date: '2026-12-07', key: 'liftA', kind: 'lift', title: 'Lift A' });
-assert.equal(daysSinceLastSession(s, '2026-12-18'), 11);
-const notes = freshStart(s, '2026-12-18', { easeTm: false });
-assert.equal(s.plan.mode, 'pt');
-assert.equal(s.plan.ptWeek, 5, notes.join());
+s.onboarded = true; s.plan.cal = null;
+migrateToForever(s, '2027-01-12');
+syncPlan(s, '2027-01-12');
+s.plan.idx = 3;
+s.sessions.push({ id: 'a', date: '2026-12-30', key: 'liftA', kind: 'lift', title: 'Lift A' });
+assert.equal(daysSinceLastSession(s, '2027-01-12'), 13);
+const notes = freshStart(s, '2027-01-12', { easeTm: false });
 assert.equal(s.plan.idx, 0);
-assert.equal(nextSession(s).key, 'liftA');
-assert.match(weekLabel(s.plan), /5/);
+assert.equal(nextSession(s, '2027-01-12').key, 'liftA');
+assert.match(notes[0], /Leader · Week 2 of 3/);
 assert.equal(s.settings.tm.bench, 150);
-// Ease-in lowers TMs 10%
 const s2 = JSON.parse(JSON.stringify(s));
-freshStart(s2, '2026-12-18', { easeTm: true });
+freshStart(s2, '2027-01-12', { easeTm: true });
 assert.equal(s2.settings.tm.bench, 135);
 assert.equal(s2.settings.tm.deadlift, 225);
-// Far from test -> ongoing cycle week 1
-const s3 = defaultState(); s3.settings.nextTestDate = '2027-07-01'; syncPlan(s3, '2026-12-18');
-freshStart(s3, '2026-12-18');
-assert.equal(s3.plan.mode, 'ongoing');
-assert.equal(s3.plan.ongoingWeek, 1);
 
 // XP from history; chest XP only counts once opened
 const x = defaultState();
