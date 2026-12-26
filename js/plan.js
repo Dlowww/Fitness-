@@ -67,13 +67,24 @@ export function newCal(state, todayKey, testDate) {
   };
 }
 
+// Calendar dates lined up with the user's own week (their rest day decides which day a week starts).
+// Stored dates may not match if the rest day isn't Friday or was changed later: use the first week start on/after each.
+function aligned(state) {
+  const cal = state.plan.cal;
+  const al = (x) => (x ? weekStart(state, addDays(x, 6)) : null);
+  return { bs: al(cal.blockStart), of: al(cal.ongoingFrom), fa: al(cal.firstAnchor), testWS: weekStart(state, cal.testDate) };
+}
+
 export function weekInfo(state, d = today()) {
   const cal = state.plan.cal;
-  const ws = weekStart(state, d);
-  const testWS = weekStart(state, cal.testDate);
+  const { bs, of, fa, testWS } = aligned(state);
+  let ws = weekStart(state, d);
+  // Opened before the first week begins (e.g. the day before): start week 1 early instead of waiting.
+  let early = false;
+  if (ws < bs && !(of && ws >= of)) { ws = bs; early = true; }
   let w;
-  if (ws >= cal.blockStart && ws <= testWS) {
-    const k = diffDays(cal.blockStart, ws) / 7;
+  if (ws >= bs && ws <= testWS) {
+    const k = Math.floor(diffDays(bs, ws) / 7);
     if (ws === testWS) w = { phase: 'testweek', wk: 0 };
     else if (k === 0) w = { phase: 'tmtest', wk: 0 };
     else if (k <= 3) w = { phase: 'leader', wk: k };
@@ -83,9 +94,9 @@ export function weekInfo(state, d = today()) {
   } else {
     let from = null;
     if (ws > testWS) from = addDays(testWS, 7);
-    else if (cal.ongoingFrom && ws >= cal.ongoingFrom) from = cal.ongoingFrom;
+    else if (of && ws >= of) from = of;
     if (from) {
-      const n = diffDays(from, ws) / 7;
+      const n = Math.max(0, Math.floor(diffDays(from, ws) / 7));
       const [phase, wk] = ONGOING[n % ONGOING.length];
       const pos = n % ONGOING.length;
       w = { phase, wk, block: 'ongoing', cycle: Math.floor(n / ONGOING.length) + 1, leaderNo: pos >= 1 && pos <= 3 ? 1 : pos >= 4 && pos <= 6 ? 2 : 0 };
@@ -93,14 +104,15 @@ export function weekInfo(state, d = today()) {
       w = { phase: 'tmtest', wk: 0, block: 'prep', before: true };
     }
   }
+  if (early) w.early = true;
   w.start = ws;
   w.end = addDays(ws, 6);
   w.liftB = w.phase === 'anchor' || w.phase === 'deload' ? 'deadlift' : 'squat';
   w.fsl = w.phase === 'leader';
   w.accMax = w.phase === 'leader' || w.phase === 'anchor' ? (w.block === 'ongoing' && w.phase === 'anchor' ? 75 : 50) : 25;
-  w.restMode = ws < cal.firstAnchor ? 'asNeeded' : 'ratio';
+  w.restMode = ws < fa ? 'asNeeded' : 'ratio';
   w.seventh = w.phase === 'tmtest' || w.phase === 'deload';
-  w.label = labelFor(w, cal);
+  w.label = labelFor(w, { ...cal, blockStart: bs });
   return w;
 }
 
@@ -108,7 +120,7 @@ function labelFor(w, cal) {
   if (w.before) return `Plan starts ${fmtDate(cal.blockStart)}`;
   const pre = w.block === 'ongoing' ? `Cycle ${w.cycle} · ` : '';
   switch (w.phase) {
-    case 'tmtest': return `${pre}7th Week · TM test`;
+    case 'tmtest': return `${pre}7th Week · TM test${w.early ? ' (starting early)' : ''}`;
     case 'deload': return `${pre}7th Week · Deload + mile test`;
     case 'leader': return `${pre}Leader${w.leaderNo ? ' ' + w.leaderNo : ''} · Week ${w.wk} of 3`;
     case 'anchor': return w.wk <= 3 ? `${pre}Anchor · Week ${w.wk} of 3` : `${pre}Anchor · Week 3 (repeat ${w.wk - 3})`;
@@ -122,10 +134,9 @@ export function weekLabel(state, d = today()) {
 
 // Weeks from the block start through a few weeks after the test (for the calendar view)
 export function calendarWeeks(state, extra = 2) {
-  const cal = state.plan.cal;
-  const testWS = weekStart(state, cal.testDate);
+  const { bs, testWS } = aligned(state);
   const out = [];
-  for (let ws = cal.blockStart; ws <= addDays(testWS, 7 * extra); ws = addDays(ws, 7)) {
+  for (let ws = bs; ws <= addDays(testWS, 7 * extra); ws = addDays(ws, 7)) {
     const w = weekInfo(state, ws);
     const runs = weekSessions(state, ws).filter((x) => x.kind === 'run').map((x) => (x.type === 'mile' ? 'mile test' : fmtDist(x.dist)));
     out.push({ ...w, runs, isTest: ws === testWS });

@@ -190,4 +190,35 @@ assert.equal(conditioningTarget(c, '2027-01-16').max, 45, 'builds to 30–45 aft
 const one = liftSession('liftA', 'A', 'bench', weekInfo(s, '2027-01-02'), s.settings);
 assert.match(one.detail, /FSL 3×5 @ 65%/);
 
+// ---------- Every rest day works (weeks can start on any day) ----------
+for (let rd = 0; rd < 7; rd++) {
+  const u = v1User();
+  u.settings.restDay = rd;
+  migrateToForever(u, '2026-12-25');
+  for (const today of ['2026-12-25', '2026-12-26']) {
+    const q = clone(u);
+    syncPlan(q, today);
+    const nx = nextSession(q, today);
+    assert.equal(nx.key, 'liftA', `rest day ${rd}, ${today}: can start Lift A (got ${nx.kind} ${nx.title})`);
+    assert.match(weekLabel(q, today), /^7th Week · TM test/);
+  }
+  const q = clone(u);
+  const seen = [];
+  for (let d = '2026-12-20'; d <= '2027-12-31'; d = addDays(d, 1)) {
+    const w = weekInfo(q, d);
+    assert.ok(w.phase && w.label && !/NaN|undefined/.test(w.label), `rest day ${rd} ${d}: ${w.label}`);
+    assert.ok(Number.isInteger(w.wk), `rest day ${rd} ${d}: wk ${w.wk}`);
+    const list = weekSessions(q, d);
+    assert.ok(list.length >= 4, `rest day ${rd} ${d}: ${list.length} sessions`);
+    for (const x of list) if (x.kind === 'lift') assert.ok(x.sets.every((st) => st.pct > 0 && st.w > 0), `rest day ${rd} ${d} ${x.key}`);
+    if (!seen.length || seen[seen.length - 1] !== w.label) seen.push(w.label);
+  }
+  assert.ok(calendarWeeks(q).length >= 9);
+  assert.equal(seen.filter((l) => l === 'PT test week').length, 1);
+  assert.ok(weekInfo(q, '2027-02-25').phase === 'testweek', `rest day ${rd}: Feb 25 is in test week`);
+  // changing the rest day later never breaks the calendar
+  q.settings.restDay = (rd + 3) % 7;
+  for (let d = '2026-12-26'; d <= '2027-06-30'; d = addDays(d, 1)) assert.ok(Number.isInteger(weekInfo(q, d).wk));
+}
+
 console.log('ALL TESTS PASSED');

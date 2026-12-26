@@ -1,6 +1,6 @@
 // Service worker: caches the app so it works offline at the gym.
 // Bump VERSION whenever app files change so phones pick up the update.
-const VERSION = 'v2.0.0';
+const VERSION = 'v2.0.1';
 const CACHE = 'workout-' + VERSION;
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
@@ -10,7 +10,8 @@ const FILES = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // cache: 'reload' skips the browser's own cache so an update never mixes old and new files
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(

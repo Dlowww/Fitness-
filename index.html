@@ -13,7 +13,7 @@
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="css/app.css">
-  <script>window.APP_VERSION = '2.0.0';</script>
+  <script>window.APP_VERSION = '2.0.1';</script>
 </head>
 <body>
   <main id="app"></main>
@@ -21,5 +21,22 @@
   <div id="modal"></div>
   <div id="toast"></div>
   <script type="module" src="js/app.js"></script>
+  <script>
+    // If the app hasn't started after 6 s, offer a one-tap repair. Your workout data is never touched.
+    setTimeout(function () {
+      if (window.__app) return;
+      document.getElementById('app').innerHTML =
+        '<div style="padding:40px 20px;color:#eee;font:17px -apple-system,system-ui,sans-serif;text-align:center">' +
+        '<h2>The app didn\'t finish loading</h2><p>Your data is safe. Tap below to reload a fresh copy of the app.</p>' +
+        '<button id="fixit" style="font:inherit;font-weight:800;padding:16px 24px;border-radius:14px;border:0;background:#ff7a1a;color:#111">🔧 Repair app</button></div>';
+      document.getElementById('fixit').onclick = async function () {
+        try {
+          if (window.caches) { var ks = await caches.keys(); for (var i = 0; i < ks.length; i++) await caches.delete(ks[i]); }
+          if (navigator.serviceWorker) { var rs = await navigator.serviceWorker.getRegistrations(); for (var j = 0; j < rs.length; j++) await rs[j].unregister(); }
+        } catch (e) {}
+        location.replace(location.pathname + '?r=' + Date.now());
+      };
+    }, 6000);
+  </script>
 </body>
 </html>

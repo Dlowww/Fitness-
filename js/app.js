@@ -67,7 +67,27 @@ function sessionHeading(d) {
 }
 
 // ================= RENDER =================
+// Safety net: if a screen fails to draw, show what happened and a way out instead of freezing.
 function render() {
+  try {
+    renderInner();
+  } catch (err) {
+    console.error(err);
+    showCrash(err);
+  }
+}
+function showCrash(err) {
+  const msg = esc(String((err && err.message) || err)).slice(0, 200);
+  const where = esc(view.name);
+  $app.innerHTML = `<div class="screen"><div class="card warn-card">
+    <h3>😬 Something went wrong</h3>
+    <p>This screen couldn't load. <b>Your data is safe</b> (nothing was deleted).</p>
+    <button class="btn big primary" data-a="crashHome">GO TO HOME</button>
+    <button class="btn ghost" data-a="repairApp">🔧 Repair app (reloads the app, keeps your data)</button>
+    <p class="muted small">Details for support: v${esc(window.APP_VERSION || '')} · ${where} · ${msg}</p>
+  </div></div>`;
+}
+function renderInner() {
   if (state.onboarded && state.plan.cal) {
     const n = syncPlan(state, today());
     if (n.length) { state.pending.planNotes = [...(state.pending.planNotes || []), ...n]; persist(); }
@@ -1797,6 +1817,15 @@ const actions = {
     toast('Routine reset');
   },
   reloadApp() { location.reload(); },
+  crashHome() { closeModal(); view = { name: 'home' }; render(); },
+  async repairApp() {
+    // Clears only the app's saved files (offline copy). Workout data in localStorage is untouched.
+    try {
+      if (window.caches) for (const k of await caches.keys()) await caches.delete(k);
+      if (navigator.serviceWorker) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+    } catch (e) { /* ignore */ }
+    location.replace(location.pathname + '?r=' + Date.now());
+  },
   openChest(el) {
     const rec = state.sessions.find((x) => x.id === el.dataset.id);
     if (!rec || !rec.chest || rec.chestOpened) return;
@@ -1953,7 +1982,16 @@ document.addEventListener('click', (e) => {
   const el = node.closest('[data-a]');
   if (!el) return;
   const fn = actions[el.dataset.a];
-  if (fn) { e.preventDefault(); fn(el); }
+  if (fn) {
+    e.preventDefault();
+    try {
+      const r2 = fn(el);
+      if (r2 && r2.catch) r2.catch((err) => { console.error(err); toast('Something went wrong: ' + ((err && err.message) || err), 4000); });
+    } catch (err) {
+      console.error(err);
+      showCrash(err);
+    }
+  }
 });
 
 function setPath(obj, path, val) {
@@ -2069,27 +2107,6 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-// ================= START =================
-if (state.onboarded) {
-  if (migrateToForever(state, today())) {
-    state.pending.backupNotice = true;
-    state.pending.planNotes = [`New plan: 5/3/1 Forever, built backward from your PT test on ${fmtDate(state.plan.cal.testDate, true)}.`];
-    setTimeout(backupNoticeModal, 400);
-  }
-  const startNotes = syncPlan(state, today());
-  if (startNotes.length) state.pending.planNotes = [...(state.pending.planNotes || []), ...startNotes];
-  const fresh = evaluate(state);
-  save(state);
-  render();
-  celebrate(fresh);
-} else {
-  render();
-}
-if (state.draft && view.name === 'home') {
-  // resume an unfinished session after the app was closed
-  if (state.draft.sig === planSig() && state.draft.desc && !$modal.classList.contains('show')) { view = { name: 'session' }; render(); toast('Resumed your session in progress'); }
-}
-
 // Offline support
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').then((reg) => {
@@ -2105,5 +2122,31 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   }).catch(() => {});
 }
 
-// for debugging in the browser console
+// ================= START =================
+// for debugging in the browser console (also tells index.html the app started)
 window.__app = { get state() { return state; }, render };
+try {
+  if (state.onboarded) {
+    if (migrateToForever(state, today())) {
+      state.pending.backupNotice = true;
+      state.pending.planNotes = [`New plan: 5/3/1 Forever, built backward from your PT test on ${fmtDate(state.plan.cal.testDate, true)}.`];
+      setTimeout(backupNoticeModal, 400);
+    }
+    const startNotes = syncPlan(state, today());
+    if (startNotes.length) state.pending.planNotes = [...(state.pending.planNotes || []), ...startNotes];
+    const fresh = evaluate(state);
+    save(state);
+    render();
+    celebrate(fresh);
+  } else {
+    render();
+  }
+  if (state.draft && view.name === 'home') {
+    // resume an unfinished session after the app was closed
+    if (state.draft.sig === planSig() && state.draft.desc && !$modal.classList.contains('show')) { view = { name: 'session' }; render(); toast('Resumed your session in progress'); }
+  }
+} catch (err) {
+  console.error(err);
+  showCrash(err);
+}
+

@@ -73,7 +73,8 @@ export function weekStart(state, d = today()) {
 export function weekProgress(state, d = today()) {
   const ws = weekStart(state, d);
   const we = addDays(ws, 6);
-  const list = realSessions(state).filter((x) => x.date >= ws && x.date <= we);
+  // x.week: sessions logged early for a plan week (e.g. the day before week 1) count toward that week
+  const list = realSessions(state).filter((x) => (x.date >= ws && x.date <= we) || x.week === ws);
   const cond = conditioningWeek(state, d);
   return { done: list.length, target: 6, start: ws, end: we, sessions: list, cond: cond.count, condTarget: 3 };
 }
