@@ -1,5 +1,6 @@
 // Lightweight confetti burst on a full-screen canvas.
 export function confetti(intensity = 1) {
+  if (!window.__confetti) return; // off in the clean design (kept for possible future use)
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const c = document.createElement('canvas');
   c.className = 'confetti';

@@ -9,6 +9,8 @@ import {
   PACE_CUE, HALF_RULE, REMINDERS,
 } from './plan.js';
 import { RepeatRun, repStats } from './repeats.js';
+import { icon } from './icons.js';
+import { FB_QUESTIONS, sessionTarget, applyFeedback, accTarget } from './feedback.js';
 import {
   realSessions, streakInfo, weekProgress, avg7, latestWeight, weightSeries, sessionE1rm, e1rmHistory, bestE1rm,
   trialHistory, bestTrial, totalMiles, bestStreakInRange, mobilityStreak,
@@ -41,7 +43,8 @@ function persist() { save(state); }
 function commit() { save(state); render(); }
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const num = (v) => { const n = parseFloat(v); return isNaN(n) ? null : n; };
-const KIND_ICON = { lift: '🏋️', run: '🏃', pt: '🦅', done: '✅' };
+const KIND_ICON = { lift: icon('lift', 20), run: icon('run', 20), pt: icon('flag', 20), done: icon('check', 20) };
+const KIND_TAG = { lift: 'Lift', run: 'Run', pt: 'Test', done: 'Done' };
 const COND_TYPES = ['Brisk walk', 'Bike', 'Weight-vest walk'];
 
 function toast(msg, ms = 2200) {
@@ -49,6 +52,17 @@ function toast(msg, ms = 2200) {
   $toast.classList.add('show');
   clearTimeout(toast.t);
   toast.t = setTimeout(() => $toast.classList.remove('show'), ms);
+}
+// Quiet achievement notice: slides in at the top, stacks, never blocks the screen.
+function notice(title, sub = '', ic = 'award') {
+  let box = document.getElementById('notices');
+  if (!box) { box = document.createElement('div'); box.id = 'notices'; document.body.appendChild(box); }
+  const n = document.createElement('div');
+  n.className = 'notice';
+  n.innerHTML = `<span class="n-ic">${icon(ic, 18)}</span><div><b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>`;
+  box.appendChild(n);
+  requestAnimationFrame(() => n.classList.add('show'));
+  setTimeout(() => { n.classList.remove('show'); setTimeout(() => n.remove(), 400); }, 3800);
 }
 function buzz(p = 30) { if (state.settings.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) vibrate(p); }
 
@@ -80,10 +94,10 @@ function showCrash(err) {
   const msg = esc(String((err && err.message) || err)).slice(0, 200);
   const where = esc(view.name);
   $app.innerHTML = `<div class="screen"><div class="card warn-card">
-    <h3>😬 Something went wrong</h3>
+    <h3>Something went wrong</h3>
     <p>This screen couldn't load. <b>Your data is safe</b> (nothing was deleted).</p>
-    <button class="btn big primary" data-a="crashHome">GO TO HOME</button>
-    <button class="btn ghost" data-a="repairApp">🔧 Repair app (reloads the app, keeps your data)</button>
+    <button class="btn big primary" data-a="crashHome">Go to home</button>
+    <button class="btn ghost" data-a="repairApp">Repair app (reloads the app, keeps your data)</button>
     <p class="muted small">Details for support: v${esc(window.APP_VERSION || '')} · ${where} · ${msg}</p>
   </div></div>`;
 }
@@ -116,8 +130,8 @@ function renderInner() {
 }
 
 function renderNav() {
-  const items = [['home', '🏠', 'Home'], ['progress', '📈', 'Progress'], ['badges', '🏆', 'Badges'], ['settings', '⚙️', 'Settings']];
-  return `<nav class="nav">${items.map(([v, i, l]) => `<button data-a="go" data-v="${v}" class="${view.name === v ? 'on' : ''}"><span>${i}</span>${l}</button>`).join('')}</nav>`;
+  const items = [['home', 'home', 'Today'], ['progress', 'chart', 'Progress'], ['badges', 'award', 'Badges'], ['settings', 'gear', 'Settings']];
+  return `<nav class="nav">${items.map(([v, i, l]) => `<button data-a="go" data-v="${v}" class="${view.name === v ? 'on' : ''}">${icon(i, 23)}<span>${l}</span></button>`).join('')}</nav>`;
 }
 
 // ---------- Onboarding ----------
@@ -134,7 +148,7 @@ function renderOnboard() {
   return `
   <div class="screen">
     <div class="hero">
-      <div class="hero-emoji">🔥</div>
+      <div class="hero-check">${icon('flame', 30)}</div>
       <h1>Let's build the habit.</h1>
       <p class="muted">Quick setup — you can change all of this later in Settings.</p>
     </div>
@@ -150,16 +164,15 @@ function renderOnboard() {
       <div class="field"><label>Goal 2-mile time (mm:ss)</label><input type="text" inputmode="numeric" data-s="goal2mi" data-type="time" value="${fmtTime(s.goal2mi)}"></div>
       <div class="field"><label>PT test date</label><input type="date" data-s="nextTestDate" value="${s.nextTestDate || ''}"></div>
     </div>
-    <button class="btn big primary" data-a="finishOnboard">LET'S GO 🚀</button>
+    <button class="btn big primary" data-a="finishOnboard">Get started</button>
   </div>`;
 }
 
 // ---------- Home ----------
 function flameHtml(st) {
   const d = st.days;
-  const size = d ? Math.round(64 + Math.min(d, 365) / 365 * 70) : 56;
   const lv = d === 0 ? 0 : d < 7 ? 1 : d < 28 ? 2 : d < 84 ? 3 : 4;
-  return `<div class="flame lv${lv}" style="font-size:${size}px">🔥</div>`;
+  return `<div class="flame lv${lv}">${icon('flame', 30)}</div>`;
 }
 
 function renderHome() {
@@ -174,37 +187,37 @@ function renderHome() {
   let extra = '';
 
   if (window.__updateReady) {
-    extra += `<button class="card banner gold" data-a="reloadApp">✨ <div><b>New version ready</b><br><span class="muted small">Tap to update the app</span></div></button>`;
+    extra += `<button class="card banner gold" data-a="reloadApp">${icon('up', 20)}<div><b>New version ready</b><br><span class="muted small">Tap to update the app</span></div></button>`;
   }
   const pn = state.pending.planNotes || [];
   if (pn.length) {
-    extra += `<div class="card note plan-notes">${pn.slice(-4).map((n) => `<div>📣 ${esc(n)}</div>`).join('')}<button class="btn small ghost" data-a="dismissNotes">Got it</button></div>`;
+    extra += `<div class="callout plan-notes">${icon('info', 18)}<div>${pn.slice(-4).map((n) => `<div>${esc(n)}</div>`).join('')}<button class="link-btn" data-a="dismissNotes">Dismiss</button></div></div>`;
   }
   if (state.pending.backupNotice) {
-    extra += `<button class="card banner gold" data-a="exportPre">💾 <div><b>Your data was backed up before the update</b><br><span class="muted small">Tap to also save the backup as a file</span></div></button>`;
+    extra += `<button class="card banner gold" data-a="exportPre">${icon('shield', 20)}<div><b>Your data was backed up before the update</b><br><span class="muted small">Tap to also save the backup as a file</span></div></button>`;
   }
   const yr = reviewYear();
-  if (yr) extra += `<button class="card banner gold" data-a="yearReview" data-y="${yr}">🎊 <div><b>Your ${yr} in review is ready</b><br><span class="muted small">Tap to see your year</span></div></button>`;
+  if (yr) extra += `<button class="card banner gold" data-a="yearReview" data-y="${yr}">${icon('calendar', 20)}<div><b>Your ${yr} in review is ready</b><br><span class="muted small">Tap to see your year</span></div></button>`;
   const lastB = state.lastBackup;
   if (realSessions(state).length >= 3 && (!lastB || diffDays(lastB, t) >= 14)) {
-    extra += `<button class="card banner warn" data-a="export">💾 <div><b>Back up your data</b><br><span class="muted small">${lastB ? `Last backup ${diffDays(lastB, t)} days ago` : 'No backup yet'} — tap to save a copy</span></div></button>`;
+    extra += `<button class="card banner warn" data-a="export">${icon('shield', 20)}<div><b>Back up your data</b><br><span class="muted small">${lastB ? `Last backup ${diffDays(lastB, t)} days ago` : 'No backup yet'} — tap to save a copy</span></div></button>`;
   }
 
   // Next up card
   let nextBody = '';
-  let startLabel = hasDraft ? 'RESUME ▶︎' : 'START ▶︎';
+  let startLabel = hasDraft ? 'Resume workout' : 'Start workout';
   let showStart = true;
   if (nx.kind === 'done') {
     showStart = false;
     nextBody = nx.before
       ? `<div class="nx-detail">Your 5/3/1 plan starts ${fmtDate(state.plan.cal.blockStart)}.</div>`
-      : `<div class="nx-detail">All ${nx.weekLength} sessions done this week 💪</div>
+      : `<div class="nx-detail">All ${nx.weekLength} sessions done this week</div>
          <div class="muted small">Next week (${esc(weekInfo(state, addDays(w.end, 1)).label)}) starts ${fmtDate(addDays(w.end, 1))}. Until then: mobility, easy conditioning and rest. Your streak is safe.</div>`;
   } else if (nx.kind === 'pt') {
     const days = diffDays(t, nx.date);
     nextBody = `<div class="nx-detail">2-mile run · push-ups · sit-ups</div>
-      <div class="muted small">${days > 0 ? `Test day is <b>${fmtDate(nx.date)}</b> — in ${days} day${days === 1 ? '' : 's'}. ${days <= 2 ? 'These are your 2 full rest days. ' : 'Rest, mobility and easy walks until then. '}Your streak is paused.` : days === 0 ? '<b>Today is test day. You\'re ready. 💪</b>' : `Test was ${fmtDate(nx.date)} — log your results.`}</div>`;
-    startLabel = 'LOG PT TEST';
+      <div class="muted small">${days > 0 ? `Test day is <b>${fmtDate(nx.date)}</b> — in ${days} day${days === 1 ? '' : 's'}. ${days <= 2 ? 'These are your 2 full rest days. ' : 'Rest, mobility and easy walks until then. '}Your streak is paused.` : days === 0 ? '<b>Today is test day. You\'re ready.</b>' : `Test was ${fmtDate(nx.date)} — log your results.`}</div>`;
+    startLabel = 'Log PT test';
   } else if (nx.kind === 'lift') {
     nextBody = `<div class="nx-detail">${esc(nx.detail)}</div><div class="muted small">${esc(nx.note)}</div>`;
     if (!s.tm[nx.lift]) nextBody += `<div class="warn-text small">Set your ${LIFTS[nx.lift]} Training Max to see weights.</div>`;
@@ -213,10 +226,10 @@ function renderHome() {
   } else {
     const sug = nx.options && nx.options[nx.pick || 0];
     nextBody = `<div class="nx-detail">${sug ? `Suggested: ${esc(optLabel(sug))}` : esc(nx.title)}</div><div class="muted small">${esc(nx.detail)}</div>`;
-    if (nx.maxTest) nextBody += '<div class="muted small">💥 Starts with a 1-minute push-up and sit-up max test.</div>';
-    if (nx.capNote) nextBody += `<div class="warn-text small">⚖️ ${esc(nx.capNote)}</div>`;
+    if (nx.maxTest) nextBody += '<div class="muted small">Starts with a 1-minute push-up and sit-up max test.</div>';
+    if (nx.capNote) nextBody += `<div class="warn-text small">${esc(nx.capNote)}</div>`;
   }
-  if (nx.afterB) nextBody += '<div class="warn-text small">⚠️ Yesterday was Lift B. Do this test tomorrow. Today: rest, mobility or easy conditioning.</div>';
+  if (nx.afterB) nextBody += '<div class="warn-text small">Yesterday was Lift B. Do this test tomorrow. Today: rest, mobility or easy conditioning.</div>';
 
   const ptDays = s.nextTestDate ? diffDays(t, s.nextTestDate) : null;
   const countdown = ptDays != null && ptDays >= 0
@@ -229,20 +242,23 @@ function renderHome() {
 
   return `
   <div class="screen home">
-    <div class="topline"><span class="muted">${fmtDate(t)}</span><span class="pill">${esc(w.label)}</span></div>
-    <div class="reminder">“${esc(todaysReminder())}”</div>
+    <header class="pagehead">
+      <div><div class="ph-date">${fmtDate(t)}</div><h1>Today</h1></div>
+      ${xpCard()}
+    </header>
+    ${weekStrip(nx)}
+    <div class="reminder">${esc(todaysReminder())}</div>
     ${comebackCard()}
-    ${xpCard()}
-    ${chestBanner()}
     ${extra}
     <div class="card next ${nx.kind}">
-      <div class="nx-label">NEXT UP</div>
-      <div class="nx-title">${KIND_ICON[nx.kind]} ${esc(sessionHeading(nx))}</div>
+      <div class="nx-label"><span class="tag ${nx.kind === 'done' ? '' : 'accent'}">${KIND_TAG[nx.kind]}</span>${nx.kind === 'done' ? 'This week' : 'Next workout'}</div>
+      <div class="nx-title">${esc(sessionHeading(nx))}</div>
       ${nextBody}
-      ${comebackDue() && nx.kind !== 'pt' && showStart ? '<div class="cb-note">🔮 Comeback bonus: this session opens an <b>Epic chest</b></div>' : ''}
-      ${showStart ? `<button class="btn huge primary" data-a="start">${startLabel}</button>` : ''}
+      ${comebackDue() && nx.kind !== 'pt' && showStart ? '<div class="cb-note">Comeback bonus: this workout earns an Epic reward</div>' : ''}
+      ${showStart ? `<button class="btn big primary" data-a="start">${startLabel}</button>` : ''}
       ${showStart && nx.kind !== 'pt' ? `<div class="nx-foot"><span class="muted small">Session ${nx.weekIndex + 1} of ${nx.weekLength} this week</span><button class="link" data-a="skip">Skip</button></div>` : ''}
     </div>
+    ${chestBanner()}
 
     ${ringsCard(nx)}
     ${foodCard()}
@@ -251,10 +267,9 @@ function renderHome() {
       ${flameHtml(st)}
       <div>
         <div class="streak-num">${st.days}<span> day${st.days === 1 ? '' : 's'}</span></div>
-        <div class="muted">${st.days ? `streak${st.weeks ? ` · ${st.weeks} week${st.weeks === 1 ? '' : 's'}` : ''}` : 'Log a session to light the flame'}</div>
-        <div class="muted small">Best: ${st.best} day${st.best === 1 ? '' : 's'} · never miss twice in a row · easy conditioning counts</div>
+        <div class="muted small">${st.days ? `Streak${st.weeks ? ` · ${st.weeks} week${st.weeks === 1 ? '' : 's'}` : ''} · best ${st.best}` : 'Log a workout to start a streak'}</div>
         ${shieldLine(st, wk)}
-        ${st.atRisk ? '<div class="risk-text">⚠️ You missed yesterday. Train or do easy conditioning today to keep it alive!</div>' : st.doneToday ? '<div class="ok-text">✓ Done today</div>' : ''}
+        ${st.atRisk ? '<div class="risk-text">You missed yesterday. Train or do easy conditioning today to keep it going.</div>' : st.doneToday ? '<div class="ok-text">Done today</div>' : ''}
       </div>
     </div>
     ${mobStreakCard()}
@@ -269,6 +284,18 @@ function renderHome() {
   </div>`;
 }
 
+// This week's sessions as a strip: done / next / upcoming (like a training-block day list)
+function weekStrip(nx) {
+  const list = weekSessions(state);
+  if (!list.length) return '';
+  const idx = state.plan.idx;
+  const short = (x) => (x.kind === 'lift' ? { bench: 'Bench', squat: 'Squat', press: 'Press', deadlift: 'Deadlift' }[x.lift] : x.kind === 'pt' ? 'PT test' : x.type === 'mile' ? 'Mile' : fmtDist(x.dist).replace(' m', ''));
+  return `<button class="weekstrip" data-a="go" data-v="settings" aria-label="See the plan">
+    <div class="ws-h"><b>${esc(nx.week ? nx.week.label : weekLabel(state))}</b><span>${Math.min(idx, list.length)}/${list.length}</span></div>
+    <div class="ws-days">${list.map((x, i) => `<div class="wsd ${i < idx ? 'done' : i === idx ? 'now' : ''}"><i>${i < idx ? icon('check', 13) : i + 1}</i><span>${esc(x.kind === 'lift' ? x.key.replace('lift', 'Lift ') : x.kind === 'pt' ? 'Test' : 'Run')}</span><small>${esc(short(x))}</small></div>`).join('')}</div>
+  </button>`;
+}
+
 function todaysReminder() {
   return REMINDERS[((diffDays('2026-01-01', today()) % REMINDERS.length) + REMINDERS.length) % REMINDERS.length];
 }
@@ -278,10 +305,10 @@ function foodCard() {
   const v = (state.nutrition || {})[t];
   const nw = nutritionWeek(state);
   const body = v === undefined
-    ? `<div class="two"><button class="btn primary" data-a="food" data-v="1">✓ YES, ON PLAN</button><button class="btn ghost" data-a="food" data-v="0">Not today</button></div>`
-    : `<div class="food-state ${v ? 'ok-text' : 'muted'}">${v ? '✓ On plan today. Nice.' : '✗ Off plan today. Tomorrow is a new day.'} <button class="link" data-a="foodClear">change</button></div>`;
+    ? `<div class="two"><button class="btn primary" data-a="food" data-v="1">Yes, on plan</button><button class="btn ghost" data-a="food" data-v="0">Not today</button></div>`
+    : `<div class="food-state ${v ? 'ok-text' : 'muted'}">${v ? 'On plan today.' : 'Off plan today. Tomorrow is a new day.'} <button class="link" data-a="foodClear">change</button></div>`;
   return `<div class="card food">
-    <div class="row between"><b>🥗 Nutrition on plan?</b><span class="food-week">${nw.yes}/7 this week</span></div>
+    <div class="row between"><b class="ch">${icon('leaf', 18)}Nutrition on plan?</b><span class="food-week">${nw.yes}/7 this week</span></div>
     <div class="muted small">Hit protein · ate prepped meals · no delivery</div>
     ${body}
   </div>`;
@@ -292,7 +319,7 @@ function condCard() {
   const tg = conditioningTarget(state);
   const dots = Array.from({ length: COND_TARGET }, (_, i) => `<i class="${i < c.count ? 'on' : ''}"></i>`).join('');
   return `<div class="card cond">
-    <div class="row between"><b>🚶 Easy conditioning: ${Math.min(c.count, COND_TARGET)}/3</b><span class="dots">${dots}</span></div>
+    <div class="row between"><b class="ch">${icon('walk', 18)}Easy conditioning · ${Math.min(c.count, COND_TARGET)}/3</b><span class="dots">${dots}</span></div>
     <div class="muted small">${tg.min}–${tg.max} min brisk walk, bike or vest walk, ideally right after a lift. Recovery, not a workout.</div>
     <button class="btn ${c.count >= COND_TARGET ? 'ghost' : 'primary'}" data-a="condModal">+ Log easy conditioning</button>
   </div>`;
@@ -301,7 +328,7 @@ function condCard() {
 function weightLine() {
   const a = avg7(state);
   const nw = nutritionWeek(state);
-  const food = ` · 🥗 nutrition ${nw.yes}/7 this week`;
+  const food = ` · nutrition ${nw.yes}/7 this week`;
   if (a == null) return `<p class="muted small center">Log your morning weight to see your trend${food}</p>`;
   const g = state.settings.goal;
   let txt = `7-day avg <b>${a.toFixed(1)} lb</b>`;
@@ -375,71 +402,111 @@ function renderSession() {
   if (!dr) { view = { name: 'home' }; return renderHome(); }
   const d = dr.desc;
   const head = `
-    <div class="sess-head">
-      <button class="btn small ghost" data-a="leaveSession">✕</button>
-      <div><div class="sess-title">${KIND_ICON[d.kind]} ${esc(sessionHeading(d))}</div>
-      <div class="muted small">${esc(weekLabel(state))} · <span data-since="${dr.startedAt}"></span></div></div>
-    </div>`;
-  if (d.kind === 'lift') return `<div class="screen">${head}${renderLiftBody(dr)}</div>`;
-  if (d.kind === 'run') return `<div class="screen">${head}${renderRunBody(dr)}</div>`;
-  return `<div class="screen">${head}${renderPtBody(dr)}</div>`;
+    <header class="topbar">
+      <button class="iconbtn" data-a="leaveSession" aria-label="Back">${icon('back', 22)}</button>
+      <div class="tb-mid"><div class="tb-title">${esc(sessionHeading(d))}</div>
+      <div class="tb-sub">${esc(weekLabel(state))}</div></div>
+      <div class="tb-time">${icon('clock', 15)}<span data-since="${dr.startedAt}"></span></div>
+    </header>`;
+  if (d.kind === 'lift') return `<div class="screen sess">${head}${renderLiftBody(dr)}</div>`;
+  if (d.kind === 'run') return `<div class="screen sess">${head}${renderRunBody(dr)}</div>`;
+  return `<div class="screen sess">${head}${renderPtBody(dr)}</div>`;
 }
 
 function setRow(s, i, group, label) {
   return `
-    <div class="setrow work ${s.done ? 'done' : ''} ${s.tmSet ? 'tmset' : ''}">
-      <div class="set-lbl">${label}<br><span class="muted small">${s.pct}%${s.tmSet ? ' · TM' : ''}</span></div>
-      <div class="set-inputs">
-        <input type="number" inputmode="decimal" data-f="${group}.${i}.w" value="${s.w ?? ''}" placeholder="lb"><span>×</span>
-        <input type="number" inputmode="numeric" data-f="${group}.${i}.r" value="${s.r ?? ''}" class="reps">
-        <div class="plates muted small">${s.target && s.target !== String(s.r) ? `target ${esc(s.target)} · ` : ''}${s.w ? plates(Number(s.w)) : ''}</div>
-      </div>
-      <button class="chk big" data-a="toggleSet" data-g="${group}" data-i="${i}">${s.done ? '✓' : ''}</button>
-    </div>`;
+    <div class="trow ${s.done ? 'done' : ''} ${s.tmSet ? 'tmset' : ''}">
+      <div class="c-set"><b>${label}</b><span>${s.pct}%${s.tmSet ? ' TM' : ''}</span></div>
+      <div class="c-w"><input type="number" inputmode="decimal" data-f="${group}.${i}.w" value="${s.w ?? ''}" placeholder="lb" aria-label="Weight"></div>
+      <div class="c-r"><input type="number" inputmode="numeric" data-f="${group}.${i}.r" value="${s.r ?? ''}" aria-label="Reps"></div>
+      <div class="c-ok"><button class="okc ${s.done ? 'on' : ''}" data-a="toggleSet" data-g="${group}" data-i="${i}" aria-label="Log set">${icon('check', 18)}</button></div>
+    </div>
+    ${s.target && s.target !== String(s.r) || (s.w && !s.done) ? `<div class="tnote">${s.target && s.target !== String(s.r) ? `Target ${esc(s.target)} reps` : ''}${s.target && s.target !== String(s.r) && s.w ? ' · ' : ''}${s.w && !s.done ? plates(Number(s.w)) : ''}</div>` : ''}`;
+}
+const THEAD = '<div class="thead"><span>Set</span><span>Weight</span><span>Reps</span><span>Log</span></div>';
+
+// when: 'before' = soreness (asked when you start the exercise), 'after' = pump/joints/workload
+function fbBlock(a, i, when) {
+  const qs = Object.entries(FB_QUESTIONS).filter(([, q]) => (when === 'before' ? q.before : !q.before));
+  if (!qs.length) return '';
+  return `<div class="fb">${qs.map(([k, q]) => `
+    <div class="fb-q"><span>${q.label}</span>
+      <div class="seg">${q.opts.map(([v, l]) => `<button class="${(a.fb || {})[k] === v ? 'on' : ''}" data-a="fb" data-i="${i}" data-q="${k}" data-v="${v}">${l}</button>`).join('')}</div>
+    </div>`).join('')}</div>`;
 }
 
 function renderLiftBody(dr) {
   const d = dr.desc;
   const tm = state.settings.tm[d.lift];
   const last = lastLiftSession(d.lift);
+  const warmDone = dr.warm.filter((w) => w.done).length;
   const warm = dr.warm.map((w, i) => `
-    <button class="setrow warm ${w.done ? 'done' : ''}" data-a="toggleWarm" data-i="${i}">
-      <span class="set-lbl">${esc(w.label)}</span><span class="set-w">${w.w} × ${w.r}</span><span class="chk">${w.done ? '✓' : ''}</span>
-    </button>`).join('');
-  const sets = dr.sets.map((s, i) => setRow(s, i, 'sets', `Set ${i + 1}`)).join('');
-  const fsl = (dr.fsl || []).map((s, i) => setRow(s, i, 'fsl', `FSL ${i + 1}`)).join('');
+    <div class="trow warm ${w.done ? 'done' : ''}">
+      <div class="c-set"><b>W${i + 1}</b><span>${esc(w.label)}</span></div>
+      <div class="c-w"><div class="ro">${w.w}</div></div>
+      <div class="c-r"><div class="ro">${w.r}</div></div>
+      <div class="c-ok"><button class="okc ${w.done ? 'on' : ''}" data-a="toggleWarm" data-i="${i}" aria-label="Log warm-up">${icon('check', 18)}</button></div>
+    </div>`).join('');
+  const sets = dr.sets.map((s, i) => setRow(s, i, 'sets', String(i + 1))).join('');
+  const fsl = (dr.fsl || []).map((s, i) => setRow(s, i, 'fsl', String(i + 1))).join('');
   const accMax = d.accMax || 50;
   const acc = dr.acc.map((a, i) => {
     const total = a.sets.reduce((x, y) => x + (Number(y.r) || 0), 0);
-    const cls = total > accMax ? 'over' : total >= Math.min(25, accMax) ? 'ok' : '';
+    const target = sessionTarget(state, a.slot, accMax);
+    const pct = Math.min(100, Math.round((total / target) * 100));
+    const rows = a.sets.map((q, j) => `
+      <div class="trow done">
+        <div class="c-set"><b>${j + 1}</b></div>
+        <div class="c-w"><input type="number" inputmode="decimal" data-f="acc.${i}.sets.${j}.w" value="${q.w ?? ''}" placeholder="BW" aria-label="Weight"></div>
+        <div class="c-r"><input type="number" inputmode="numeric" data-f="acc.${i}.sets.${j}.r" value="${q.r}" aria-label="Reps"></div>
+        <div class="c-ok"><button class="iconbtn sm" data-a="accDel" data-i="${i}" data-j="${j}" aria-label="Delete set">${icon('close', 16)}</button></div>
+      </div>`).join('');
+    const prev = !!a.last;
     return `
-    <div class="card acc">
-      <div class="acc-head"><b>${esc(a.name)}</b><span class="acc-total ${cls}">${total}<span class="muted"> / 0–${accMax}</span></span></div>
-      <div class="muted small">${a.cat ? `${a.cat[0].toUpperCase() + a.cat.slice(1)} · ` : ''}${a.last ? `Last time: ${esc(a.last)}` : 'Easy reps, nowhere near failure'}</div>
-      ${total > accMax ? `<div class="warn-text small">That's plenty. Do way less than you want.</div>` : ''}
-      <div class="chips">${a.sets.map((q, j) => `<button class="chip" data-a="accDel" data-i="${i}" data-j="${j}">${q.r}${q.w ? `<small>@${q.w}</small>` : ''} ✕</button>`).join('') || '<span class="muted small">No sets yet</span>'}</div>
-      <div class="acc-add">
-        <button class="btn step" data-a="accStep" data-i="${i}" data-d="-1">−</button>
-        <input type="number" inputmode="numeric" data-f="acc.${i}.addR" value="${a.addR}" class="reps-in">
-        <button class="btn step" data-a="accStep" data-i="${i}" data-d="1">+</button>
-        <input type="number" inputmode="decimal" data-f="acc.${i}.addW" value="${a.addW}" placeholder="lb" class="w-in">
-        <button class="btn primary addset" data-a="accAdd" data-i="${i}">+ SET</button>
+    <section class="ex">
+      <div class="ex-head">
+        <div><div class="ex-name">${esc(a.name)}</div>
+        <div class="ex-meta">${a.cat ? `<span class="tag">${esc(a.cat)}</span>` : ''}Target ${target} reps · max ${accMax}</div></div>
+        <div class="ex-count ${total > accMax ? 'over' : total >= target ? 'ok' : ''}"><b>${total}</b><span>/ ${target}</span></div>
       </div>
-    </div>`;
+      <div class="pbar"><i style="width:${pct}%"></i></div>
+      ${a.last ? `<div class="ex-last">Last time: ${esc(a.last)}</div>` : ''}
+      ${prev ? fbBlock(a, i, 'before') : ''}
+      ${a.sets.length ? THEAD + rows : ''}
+      ${total > accMax ? '<div class="warn-text small pad">That\'s plenty. Do way less than you want.</div>' : ''}
+      <div class="addrow">
+        <input type="number" inputmode="decimal" data-f="acc.${i}.addW" value="${a.addW}" placeholder="BW" aria-label="Weight">
+        <div class="stepper">
+          <button data-a="accStep" data-i="${i}" data-d="-1" aria-label="Fewer reps">${icon('minus', 18)}</button>
+          <input type="number" inputmode="numeric" data-f="acc.${i}.addR" value="${a.addR}" aria-label="Reps">
+          <button data-a="accStep" data-i="${i}" data-d="1" aria-label="More reps">${icon('plus', 18)}</button>
+        </div>
+        <button class="btn primary addset" data-a="accAdd" data-i="${i}">Add set</button>
+      </div>
+      ${a.sets.length ? fbBlock(a, i, 'after') : ''}
+    </section>`;
   }).join('');
+  const lastTxt = last ? last.lift.sets.filter((s) => s.done).map((s) => `${s.w}×${s.r}`).join(', ') : '';
   return `
-    ${!tm ? `<div class="card warn-card">No Training Max set for ${LIFTS[d.lift]}. <button class="btn small" data-a="tmQuick" data-lift="${d.lift}">Set TM</button></div>` : `<div class="muted small">TM ${tm} lb · ${esc(d.scheme || '')}${last ? ` · Last time ${fmtShort(last.date)}: ${last.lift.sets.filter((s) => s.done).map((s) => `${s.w}×${s.r}`).join(', ')}` : ''}</div>`}
-    ${d.note ? `<div class="card cue-card">${d.phase === 'tmtest' ? '🎯' : '🧠'} ${esc(d.note)}</div>` : ''}
-    <h3 class="sec">Warm-up</h3>
-    ${warm}
-    <h3 class="sec">Main sets · ${esc(d.liftName)}</h3>
-    ${sets}
-    ${fsl ? `<h3 class="sec">Supplemental · FSL 3×5 @ ${dr.fsl[0].pct}%</h3>${fsl}` : ''}
-    <div class="rest-bar ${dr.lastCheck ? '' : 'hidden'}">Rest <b data-since="${dr.lastCheck || ''}"></b></div>
-    <h3 class="sec">Assistance · 0–${accMax} reps each</h3>
+    ${!tm ? `<div class="card warn-card">No Training Max set for ${LIFTS[d.lift]}. <button class="btn small" data-a="tmQuick" data-lift="${d.lift}">Set TM</button></div>` : ''}
+    ${d.note ? `<div class="callout">${icon('info', 18)}<span>${esc(d.note)}</span></div>` : ''}
+    <section class="ex main">
+      <div class="ex-head">
+        <div><div class="ex-name">${esc(d.liftName)}</div>
+        <div class="ex-meta"><span class="tag accent">${esc(d.scheme || 'Main')}</span>${tm ? `TM ${tm} lb` : ''}</div></div>
+      </div>
+      ${lastTxt ? `<div class="ex-last">Last time ${fmtShort(last.date)}: ${esc(lastTxt)}</div>` : ''}
+      <details class="warmups" ${warmDone && warmDone < dr.warm.length ? 'open' : ''}><summary>Warm-up <span>${warmDone}/${dr.warm.length}</span></summary>${THEAD}${warm}</details>
+      ${THEAD}${sets}
+    </section>
+    ${fsl ? `<section class="ex">
+      <div class="ex-head"><div><div class="ex-name">${esc(d.liftName)} · FSL</div><div class="ex-meta"><span class="tag">Supplemental</span>3×5 @ ${dr.fsl[0].pct}%</div></div></div>
+      ${THEAD}${fsl}</section>` : ''}
+    <div class="rest-bar ${dr.lastCheck ? '' : 'hidden'}">${icon('clock', 16)} Rest <b data-since="${dr.lastCheck || ''}"></b></div>
+    <h3 class="sec">Assistance</h3>
     ${acc}
     <div class="field"><label>Notes</label><textarea data-f="notes" rows="2" placeholder="How did it feel?">${esc(dr.notes)}</textarea></div>
-    <button class="btn big primary finish" data-a="finish">FINISH SESSION ✓</button>`;
+    <button class="btn big primary finish" data-a="finish">Finish workout</button>`;
 }
 
 function effortRow(val) {
@@ -449,7 +516,7 @@ function effortRow(val) {
 function maxTestCard(dr, first) {
   return `
     <div class="card">
-      <h3>💥 Push-up & sit-up max test</h3>
+      <h3>Push-up & sit-up max test</h3>
       <p class="muted small">${first ? 'Do this first, while you\'re fresh. ' : ''}Max push-ups in 1 minute, rest 3 minutes, then max sit-ups in 1 minute. This part is all-out.</p>
       <button class="btn ghost" data-a="minuteTimer"><span id="minT">▶︎ 1-minute timer</span></button>
       <div class="two">
@@ -469,11 +536,11 @@ function renderRunBody(dr) {
     <div class="card">
       <div class="nx-detail">${esc(d.title)}</div>
       <p class="muted">${esc(d.detail)}</p>
-      ${d.tt ? '<div class="cue-card card">🔥 This is a test, so it\'s all-out. Every other run leaves something in the tank.</div>' : `<div class="cue-card card">🏃 ${esc(PACE_CUE)}<br>🧠 ${esc(HALF_RULE)}</div>`}
+      ${d.tt ? '<div class="cue-card card">This is a test, so it\'s all-out. Every other run leaves something in the tank.</div>' : `<div class="cue-card card">${esc(PACE_CUE)}<br>${esc(HALF_RULE)}</div>`}
       <details><summary class="muted small">${d.steps.length} steps · about ${Math.round(totalSec / 60)} min</summary>
         <ol class="steps">${d.steps.map((s) => `<li>${esc(s.label)}${s.sec ? ` — ${fmtTime(s.sec)}` : s.target ? ` — target ${fmtTime(s.target)}` : ''}</li>`).join('')}</ol>
       </details>
-      <button class="btn huge primary" data-a="startTimer">${tr ? '↻ RESTART TIMER' : '▶︎ START TIMER'}</button>
+      <button class="btn huge primary" data-a="startTimer">${tr ? 'Restart timer' : 'Start timer'}</button>
       ${tr ? `<div class="ok-text">Timer done: ${fmtTime(tr.totalSec)} total${tr.completedAll ? '' : ' (ended early)'}</div>${lapRows}` : ''}
     </div>
     <div class="card">
@@ -484,7 +551,7 @@ function renderRunBody(dr) {
     </div>
     ${d.maxTest ? maxTestCard(dr, false) : ''}
     <div class="field"><label>Notes</label><textarea data-f="notes" rows="2" placeholder="Weather, how you felt…">${esc(dr.notes)}</textarea></div>
-    <button class="btn big primary finish" data-a="finish">FINISH SESSION ✓</button>`;
+    <button class="btn big primary finish" data-a="finish">Finish workout</button>`;
 }
 
 function renderRepeatsBody(dr) {
@@ -500,9 +567,9 @@ function renderRepeatsBody(dr) {
       <div class="nx-detail">${fmtDist(d.dist)} in repeats${d.easy ? ' · relaxed' : ''}</div>
       <p class="muted small">Pick how to split it up${started ? ' (locked once you start)' : ''}:</p>
       <div class="chips opts">${d.options.map((o, i) => `<button class="chip ${i === dr.pick ? 'on' : ''}" data-a="pickOpt" data-i="${i}" ${started ? 'disabled' : ''}>${optLabel(o)}</button>`).join('')}</div>
-      <div class="cue-card card">🏃 ${esc(PACE_CUE)}<br>🧠 ${esc(HALF_RULE)}<br>⏱️ ${d.restMode === 'ratio' ? 'Rest 3× each repeat\'s time (a 70 s 400 m gets 3:30). The app counts it down and beeps.' : 'Rest as needed between repeats. Start the next one when your breathing settles.'}</div>
-      ${d.capNote ? `<div class="warn-text small">⚖️ ${esc(d.capNote)}</div>` : ''}
-      <button class="btn huge primary" data-a="startRepeats">${finished ? '✓ REPEATS DONE · VIEW' : started ? 'RESUME REPEATS ▶︎' : `START ${optLabel(opt)} ▶︎`}</button>
+      <div class="cue-card card">${esc(PACE_CUE)}<br>${esc(HALF_RULE)}<br>${d.restMode === 'ratio' ? 'Rest 3× each repeat\'s time (a 70 s 400 m gets 3:30). The app counts it down and beeps.' : 'Rest as needed between repeats. Start the next one when your breathing settles.'}</div>
+      ${d.capNote ? `<div class="warn-text small">${esc(d.capNote)}</div>` : ''}
+      <button class="btn huge primary" data-a="startRepeats">${finished ? 'Repeats done · view' : started ? 'Resume repeats' : `Start ${optLabel(opt)} ▶︎`}</button>
       ${st && st.count ? `<div class="statgrid">
         <div><b>${fmtDist(st.totalM)}</b><span>of ${fmtDist(d.dist)}</span></div>
         <div><b>${st.avg400 ? fmtTime(Math.round(st.avg400)) : '–'}</b><span>avg 400 m</span></div>
@@ -514,7 +581,7 @@ function renderRepeatsBody(dr) {
       ${effortRow(dr.effort)}
     </div>
     <div class="field"><label>Notes</label><textarea data-f="notes" rows="2" placeholder="Weather, how you felt…">${esc(dr.notes)}</textarea></div>
-    <button class="btn big primary finish" data-a="finish">FINISH SESSION ✓</button>`;
+    <button class="btn big primary finish" data-a="finish">Finish workout</button>`;
 }
 
 function renderPtBody(dr) {
@@ -529,17 +596,17 @@ function renderPtBody(dr) {
       </div>
       <label>Did you pass?</label>
       <div class="two">
-        <button class="btn ${dr.passed === true ? 'primary' : 'ghost'}" data-a="ptPass" data-v="1">✅ Passed</button>
+        <button class="btn ${dr.passed === true ? 'primary' : 'ghost'}" data-a="ptPass" data-v="1">Passed</button>
         <button class="btn ${dr.passed === false ? 'primary' : 'ghost'}" data-a="ptPass" data-v="0">Not this time</button>
       </div>
     </div>
     <div class="field"><label>Notes</label><textarea data-f="notes" rows="2">${esc(dr.notes)}</textarea></div>
-    <button class="btn big primary finish" data-a="finish">FINISH ✓</button>`;
+    <button class="btn big primary finish" data-a="finish">Finish</button>`;
 }
 
 // ---------- Finishing a session ----------
 function snapshot() {
-  return clone({ plan: state.plan, tm: state.settings.tm, holds: state.holds, bestStreak: state.bestStreak });
+  return clone({ plan: state.plan, tm: state.settings.tm, holds: state.holds, bestStreak: state.bestStreak, accTargets: state.accTargets || {} });
 }
 
 function finishSession() {
@@ -555,7 +622,8 @@ function finishSession() {
     if (!sets.some((s) => s.done) && !fsl.some((s) => s.done) && !dr.acc.some((a) => a.sets.length)) {
       if (!confirm('Nothing is checked off yet. Log this session anyway?')) return;
     }
-    rec.lift = { lift: d.lift, scheme: d.scheme, sets, fsl, warm: dr.warm, acc: dr.acc.map((a) => ({ slot: a.slot, name: a.name, cat: a.cat, sets: a.sets })) };
+    rec.lift = { lift: d.lift, scheme: d.scheme, sets, fsl, warm: dr.warm, acc: dr.acc.map((a) => ({ slot: a.slot, name: a.name, cat: a.cat, sets: a.sets.map((q) => ({ r: num(q.r) || 0, w: num(q.w) })).filter((q) => q.r > 0), fb: a.fb ? Object.fromEntries(Object.entries(a.fb).filter(([, v]) => v)) : undefined })) };
+    rec.accChanges = applyFeedback(state, rec.lift.acc, t);
     // 7th Week TM test: 5 strong reps raises the TM; fewer suggests a new one (85% of est. 1RM)
     const tmSet = sets.find((x) => x.tmSet);
     if (d.phase === 'tmtest' && tmSet && tmSet.done && tmSet.w && tmSet.r) {
@@ -629,13 +697,13 @@ function finishSession() {
     }
     maxTestPRs(rec, pu, su, badgeCands);
     state.ptResults.push({ date: t, testDate: d.date, run2mi, pushups: pu, situps: su, passed: dr.passed, sid: rec.id });
-    if (dr.passed) rec.prs.push('PT TEST PASSED! 🦅');
+    if (dr.passed) rec.prs.push('PT test passed');
   }
 
   const gap = daysSinceLastSession(state, t);
   rec.comeback = gap != null && gap >= COMEBACK_DAYS;
   if (rec.comeback) {
-    rec.prs.unshift(`COMEBACK! First session in ${gap} days 🔄`);
+    rec.prs.unshift(`COMEBACK! First session in ${gap} days`);
     badgeCands.push({ id: 'comeback', key: `comeback:${rec.id}`, text: `Back after ${gap} days off` });
   }
   rec.chest = rollChest(Math.random, rec.comeback || d.kind === 'pt' ? 3 : 0);
@@ -676,6 +744,7 @@ function undoLast() {
     // only restore the plan position if it was saved by this version of the plan
     if (b.plan && b.plan.cal) { state.plan.idx = b.plan.idx; state.plan.weekStart = b.plan.weekStart; state.plan.raised = b.plan.raised || []; }
     state.settings.tm = b.tm; state.holds = b.holds;
+    if (b.accTargets) state.accTargets = b.accTargets;
     state.bestStreak = b.bestStreak;
   }
   const keys = new Set(rec.badgeKeys || []);
@@ -726,7 +795,7 @@ function renderSummary() {
   const dots = Array.from({ length: wl + COND_TARGET }, (_, i) => `<i class="${i < doneTotal ? 'on' : ''}"></i>`).join('');
   const tt = rec.tmTest;
   const tmCard = tt && !tt.passed && !tt.decided ? `<div class="card warn-card">
-      <b>🎯 New Training Max for ${LIFTS[tt.lift]}?</b>
+      <b>New Training Max for ${LIFTS[tt.lift]}?</b>
       <p class="small">You got ${tt.reps} rep${tt.reps === 1 ? '' : 's'} at your TM. 5 strong reps means the TM fits. Fewer means it's a bit heavy, so the app suggests 85% of your estimated 1RM.</p>
       <button class="btn primary" data-a="acceptTm" data-id="${rec.id}">Use ${tt.suggest} lb</button>
       <button class="btn ghost" data-a="keepTm" data-id="${rec.id}">Keep ${tt.from} lb</button>
@@ -734,32 +803,39 @@ function renderSummary() {
   const cw = conditioningWeek(state);
   const ctg = conditioningTarget(state);
   const condOffer = rec.lift && cw.count < COND_TARGET && !(state.conditioning || []).some((c) => c.date === today())
-    ? `<button class="btn big primary mob-offer" data-a="condModal">🚶 Easy conditioning now (${ctg.min}–${ctg.max} min) · ${cw.count}/3</button>` : '';
+    ? `<button class="btn big primary mob-offer" data-a="condModal">Easy conditioning · ${ctg.min}–${ctg.max} min</button>` : '';
+  const ac = rec.accChanges || [];
+  const accCard = ac.length ? `<div class="card list">
+      <div class="card-h">Assistance next time</div>
+      ${ac.map((c) => `<div class="li"><div><b>${esc(c.name)}</b><div class="muted small">${esc(c.why)}</div></div>
+        <div class="delta ${c.to > c.from ? 'up' : c.to < c.from ? 'down' : ''}">${icon(c.to > c.from ? 'up' : c.to < c.from ? 'down' : 'hold', 16)}${c.to}</div></div>`).join('')}
+    </div>` : '';
   return `
   <div class="screen summary">
     <div class="hero">
-      <div class="hero-emoji pop">${rec.pt ? '🦅' : '✅'}</div>
-      <h1>MISSION COMPLETE</h1>
-      <p class="muted">${esc(rec.title)}<br>${esc(rec.detail)}</p>
+      <div class="hero-check">${icon('check', 34)}</div>
+      <h1>Workout complete</h1>
+      <p class="muted">${esc(rec.title)} · ${fmtShort(rec.date)}</p>
     </div>
     <div class="statgrid">${stats.map(([v, l]) => `<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('')}</div>
-    ${rec.prs.length ? `<div class="card prs">${rec.prs.map((p) => `<div class="pr">🏆 ${esc(p)}</div>`).join('')}</div>` : ''}
+    ${rec.prs.length ? `<div class="card prs">${rec.prs.map((p) => `<div class="pr">${icon('bolt', 16)}<span>${esc(p)}</span></div>`).join('')}</div>` : ''}
     ${tmCard}
+    ${accCard}
     ${summaryXp(rec, fresh)}
-    ${fresh.length ? `<div class="card"><h3>Badges unlocked!</h3>${fresh.map((b) => `<div class="unlocked"><span class="bicon">${BADGE_BY_ID[b.id].icon}</span><div><b>${esc(BADGE_BY_ID[b.id].name)}</b><br><span class="muted small">${esc(b.text !== BADGE_BY_ID[b.id].name ? b.text : BADGE_BY_ID[b.id].desc)}</span></div></div>`).join('')}</div>` : ''}
+    ${fresh.length ? `<div class="card list"><div class="card-h">Badges unlocked</div>${fresh.map((b) => `<div class="unlocked"><span class="bicon">${BADGE_BY_ID[b.id].icon}</span><div><b>${esc(BADGE_BY_ID[b.id].name)}</b><br><span class="muted small">${esc(b.text !== BADGE_BY_ID[b.id].name ? b.text : BADGE_BY_ID[b.id].desc)}</span></div></div>`).join('')}</div>` : ''}
     <div class="card streak">
       ${flameHtml(st)}
       <div><div class="streak-num">${st.days}<span> day streak</span></div><div class="muted">Best ${st.best} · ${doneTotal}/${wl + COND_TARGET} this week</div><div class="dots">${dots}</div></div>
     </div>
-    ${(rec.notesPlan || []).map((n) => `<div class="card note">📣 ${esc(n)}</div>`).join('')}
+    ${(rec.notesPlan || []).map((n) => `<div class="callout">${icon('info', 18)}<span>${esc(n)}</span></div>`).join('')}
     <div class="card next ${nx.kind}">
-      <div class="nx-label">NEXT UP</div>
-      <div class="nx-title">${KIND_ICON[nx.kind]} ${esc(sessionHeading(nx))}</div>
-      <div class="muted">${esc(nx.kind === 'lift' ? nx.detail : nx.kind === 'done' ? 'Rest, mobility and easy conditioning until next week' : nx.title)}</div>
+      <div class="nx-label">Next up</div>
+      <div class="nx-title">${esc(sessionHeading(nx))}</div>
+      <div class="muted">${esc(nx.kind === 'lift' ? nx.detail : nx.kind === 'done' ? 'Rest, mobility and easy conditioning until next week' : nx.options ? `Suggested: ${optLabel(nx.options[nx.pick || 0])}` : nx.title)}</div>
     </div>
     ${condOffer}
-    ${state.mobility[today()] ? '' : `<button class="btn big ghost mob-offer" data-a="mobility" data-from="${rec.kind}">🧘 Start mobility now (~15 min)</button>`}
-    <button class="btn big primary" data-a="go" data-v="home">DONE</button>
+    ${state.mobility[today()] ? '' : `<button class="btn big ghost mob-offer" data-a="mobility" data-from="${rec.kind}">Start mobility (~15 min)</button>`}
+    <button class="btn big ${condOffer ? 'ghost' : 'primary'}" data-a="go" data-v="home">Done</button>
   </div>`;
 }
 
@@ -858,7 +934,7 @@ function renderProgress() {
       ${state.ptResults.length ? state.ptResults.map((r) => `<div class="hist"><div><b>${fmtDate(r.date, true)}</b><br><span class="muted small">2-mile ${fmtTime(r.run2mi)} · ${r.pushups ?? '–'} push-ups · ${r.situps ?? '–'} sit-ups</span></div><span>${r.passed ? '✅' : r.passed === false ? '—' : ''}</span></div>`).join('') : '<p class="muted small">Your PT test results will be saved here.</p>'}
     </div>
     <div class="card"><h3>Year in review</h3>
-      ${years.length ? years.map((y) => `<button class="btn ghost" data-a="yearReview" data-y="${y}">🎊 ${y} recap</button>`).join(' ') : '<p class="muted small">Your first recap unlocks after your first session.</p>'}
+      ${years.length ? years.map((y) => `<button class="btn ghost" data-a="yearReview" data-y="${y}">${y} recap</button>`).join(' ') : '<p class="muted small">Your first recap unlocks after your first session.</p>'}
     </div>
     <div class="card"><h3>History</h3>
       ${hist.length ? hist.map((x, i) => `
@@ -953,7 +1029,7 @@ function renderSettings() {
     <div class="card"><h3>Schedule</h3>
       <div class="field"><label>Rest / catch-up day</label><select data-s="restDay" data-type="int">${DAY_FULL.map((d, i) => `<option value="${i}" ${i === s.restDay ? 'selected' : ''}>${d}</option>`).join('')}</select>
       <p class="muted small">Sessions roll in order (Lift A → Run 1 → Lift B → Run 2 → Lift C → Run 3). This day doesn't count against your streak.</p></div>
-      <button class="btn ghost" data-a="freshStartModal">🔄 Fresh start (after time off)</button>
+      <button class="btn ghost" data-a="freshStartModal">Fresh start (after time off)</button>
       <details><summary class="muted small">Change which session is next this week</summary>
         <div class="field"><label>Next session</label><select id="adjIdx">${sess.map((x, i) => `<option value="${i}" ${i === p.idx ? 'selected' : ''}>${i + 1}. ${esc(sessionHeading(x))}</option>`).join('')}<option value="${sess.length}" ${p.idx >= sess.length ? 'selected' : ''}>Week complete</option></select></div>
         <button class="btn ghost" data-a="adjustPlan">Apply</button>
@@ -967,14 +1043,14 @@ function renderSettings() {
     </div>
     <div class="card"><h3>Your data</h3>
       <p class="muted small">Everything is stored only on this phone. Export a backup now and then (save it to Files, iCloud Drive, Google Drive, or email it to yourself).${state.lastBackup ? ` Last backup: ${fmtDate(state.lastBackup, true)}.` : ''}</p>
-      <button class="btn primary" data-a="export">💾 Export backup</button>
-      <button class="btn ghost" data-a="import">📂 Import backup</button>
-      ${hasPre ? '<p class="muted small">A copy of your data from before the 5/3/1 Forever update is saved on this phone.</p><button class="btn ghost" data-a="exportPre">💾 Save pre-update backup file</button> <button class="btn ghost" data-a="restorePre">↩️ Restore pre-update data</button>' : ''}
+      <button class="btn primary" data-a="export">Export backup</button>
+      <button class="btn ghost" data-a="import">Import backup</button>
+      ${hasPre ? '<p class="muted small">A copy of your data from before the 5/3/1 Forever update is saved on this phone.</p><button class="btn ghost" data-a="exportPre">Save pre-update backup file</button> <button class="btn ghost" data-a="restorePre">↩️ Restore pre-update data</button>' : ''}
       <input type="file" id="importFile" accept="application/json,.json" hidden>
     </div>
     <div class="card"><h3>Mobility routine</h3>
       <p class="muted small">Daily routine: ${mobCount(false, 'main')} exercises (~15 min). Optional posture mini-session: ${mobCount(false, 'posture')} exercises (~4 min). Either one checks off mobility for the day${state.settings.mobilityRoutine ? '. (Customized.)' : '.'}</p>
-      <button class="btn ghost" data-a="go" data-v="mobEdit">✏️ Edit mobility routine</button>
+      <button class="btn ghost" data-a="go" data-v="mobEdit">Edit mobility routine</button>
     </div>
     <div class="card"><h3>Help</h3>
       <p class="small muted"><b>Install on iPhone:</b> open in Safari → Share button → "Add to Home Screen".<br><b>Android:</b> open in Chrome → ⋮ menu → "Install app" / "Add to Home screen".<br>Works offline once installed.</p>
@@ -1012,7 +1088,7 @@ function weightModal() {
       <input id="wIn" type="number" inputmode="decimal" step="0.1" value="${cur}" class="hugein">
       <button class="btn step" data-a="wStep" data-d="0.2">+</button>
     </div>
-    <button class="btn big primary" data-a="saveWeight">SAVE</button>
+    <button class="btn big primary" data-a="saveWeight">Save</button>
     ${state.weights[t] ? '<button class="btn ghost" data-a="delWeight">Delete today\'s entry</button>' : ''}
   `);
 }
@@ -1046,9 +1122,9 @@ function condModal() {
   const c = conditioningWeek(state);
   const lastType = ((state.conditioning || []).slice(-1)[0] || {}).type || COND_TYPES[0];
   openModal(`
-    <h3>🚶 Easy conditioning</h3>
+    <h3>Easy conditioning</h3>
     <p class="muted small">Recovery, not a workout. Aim for <b>${tg.min}–${tg.max} min</b>${tg.min === 20 ? ' (you build to 30–45 after 3 full weeks in a row)' : ''}. This week: ${c.count}/3.</p>
-    <div class="cue-card card">🧠 ${esc(HALF_RULE)}</div>
+    <div class="cue-card card">${esc(HALF_RULE)}</div>
     <div class="seg-row">${COND_TYPES.map((x) => `<label class="segbtn"><input type="radio" name="condType" value="${esc(x)}" ${x === lastType ? 'checked' : ''}><span>${esc(x)}</span></label>`).join('')}</div>
     <div class="wrow">
       <button class="btn step" data-a="condStep" data-d="-5">−</button>
@@ -1056,7 +1132,7 @@ function condModal() {
       <button class="btn step" data-a="condStep" data-d="5">+</button>
     </div>
     <p class="center muted small">minutes</p>
-    <button class="btn big primary" data-a="condSave">SAVE</button>
+    <button class="btn big primary" data-a="condSave">Save</button>
     <button class="btn ghost" data-a="closeModal">Cancel</button>
   `);
 }
@@ -1064,7 +1140,7 @@ function condModal() {
 function tmCapModal(lift, from, wanted) {
   const step = tmStep(lift);
   openModal(`
-    <h3>🛑 Not so fast</h3>
+    <h3>Not so fast</h3>
     <p>Training Maxes only go up <b>${step} lb at a time</b> for ${LIFTS[lift].toLowerCase()}, even after a great set. A TM you can own for months beats one you have to grind. <b>Training is not testing.</b></p>
     <button class="btn big primary" data-a="tmCapOk" data-lift="${lift}" data-v="${from + step}">Raise to ${from + step} lb</button>
     <button class="btn ghost" data-a="closeModal">Keep ${from} lb</button>
@@ -1074,10 +1150,10 @@ function tmCapModal(lift, from, wanted) {
 
 function backupNoticeModal() {
   openModal(`
-    <div class="center"><div class="hero-emoji">🛡️</div><h3>New plan: 5/3/1 Forever</h3></div>
+    <div class="center"><div class="hero-check">${icon('shield', 30)}</div><h3>New plan: 5/3/1 Forever</h3></div>
     <p>Before switching your plan, the app saved a <b>full backup</b> of everything (workouts, weigh-ins, streaks, badges, mobility) on this phone. Nothing was deleted.</p>
     <p class="muted small">Want an extra copy as a file? Tap below and save it to Files, iCloud Drive or email.</p>
-    <button class="btn big primary" data-a="exportPre">💾 SAVE BACKUP FILE</button>
+    <button class="btn big primary" data-a="exportPre">Save backup file</button>
     <button class="btn ghost" data-a="closeModal">Later</button>
   `);
 }
@@ -1101,12 +1177,9 @@ function nextHint(b) {
 
 function celebrate(list) {
   if (!list.length) return;
-  showCelebration(`
-    <div class="center"><h2>🎉 Unlocked!</h2></div>
-    ${list.map((b) => `<div class="unlocked big"><span class="bicon">${BADGE_BY_ID[b.id].icon}</span><div><b>${esc(BADGE_BY_ID[b.id].name)}</b><br><span class="muted small">${esc(b.text)}</span></div></div>`).join('')}
-    ${list.some((b) => b.id === 'goal_weight') ? `<p class="center">You hit your goal! Your new goal is to <b>maintain ${state.settings.goal.min}–${state.settings.goal.max} lb</b>. You can change it in Settings.</p>` : ''}
-    <button class="btn big primary" data-a="closeModal">AWESOME</button>
-  `, 2);
+  buzz(40);
+  for (const b of list) notice(`Badge: ${BADGE_BY_ID[b.id].name}`, b.text !== BADGE_BY_ID[b.id].name ? b.text : BADGE_BY_ID[b.id].desc);
+  if (list.some((b) => b.id === 'goal_weight')) notice('Goal weight reached', `New goal: maintain ${state.settings.goal.min}–${state.settings.goal.max} lb`, 'scale');
 }
 
 function yearReviewModal(y) {
@@ -1123,7 +1196,7 @@ function yearReviewModal(y) {
   if (!(state.seenReview || []).includes(y)) { state.seenReview = [...(state.seenReview || []), y]; persist(); }
   confetti(1);
   openModal(`
-    <div class="center"><div class="hero-emoji">🎊</div><h2>${y} in review</h2></div>
+    <div class="center"><div class="hero-check">${icon('calendar', 30)}</div><h2>${y} in review</h2></div>
     <div class="statgrid">
       <div><b>${ss.length}</b><span>sessions</span></div>
       <div><b>${lifts}</b><span>lifts</span></div>
@@ -1135,38 +1208,35 @@ function yearReviewModal(y) {
       <div><b>${prs.length}</b><span>PRs</span></div>
     </div>
     ${badges.length ? `<h3>Badges earned (${badges.length})</h3><div class="mini-badges">${badges.map((b) => `<span title="${esc(b.text)}">${BADGE_BY_ID[b.id].icon}</span>`).join('')}</div>` : ''}
-    ${prs.length ? `<h3>PRs</h3>${prs.slice(-10).map((b) => `<div class="small">🏆 ${esc(b.text)}</div>`).join('')}` : ''}
-    <button class="btn big primary" data-a="closeModal">ON TO THE NEXT YEAR 💪</button>
+    ${prs.length ? `<h3>PRs</h3>${prs.slice(-10).map((b) => `<div class="small">${esc(b.text)}</div>`).join('')}` : ''}
+    <button class="btn big primary" data-a="closeModal">ON TO THE NEXT YEAR</button>
   `);
 }
 
 // ================= XP, RINGS, CHESTS, COMEBACK =================
 const celebQueue = [];
-function showCelebration(html, level = 1) {
-  if ($modal.classList.contains('show')) { celebQueue.push([html, level]); return; }
-  confetti(level);
-  buzz([60, 40, 60, 40, 200]);
+function showCelebration(html) {
+  if ($modal.classList.contains('show')) { celebQueue.push([html, 1]); return; }
   openModal(html);
 }
 
 function xpCard() {
   const x = computeXp(state);
-  const r = rankFor(x.level), nr = nextRank(x.level);
+  const r = rankFor(x.level);
   const pct = Math.round((x.into / x.need) * 100);
-  const sessions = Math.max(1, Math.ceil(x.toNext / XP.lift));
-  return `<button class="card xpcard" data-a="xpInfo">
-    <div class="xp-top"><span class="rank-pill">${esc(r.short)}</span><b>${esc(r.name)}</b><span class="xp-lv">Lv ${x.level}</span></div>
-    <div class="xp-bar"><i style="width:${pct}%"></i></div>
-    <div class="muted small">${x.into} / ${x.need} XP · <b class="xp-hot">${x.toNext} XP</b> to Lv ${x.level + 1} (≈${sessions} session${sessions === 1 ? '' : 's'})${nr ? ` · ${esc(nr.short)} at Lv ${nr.at}` : ''}</div>
+  return `<button class="xpline" data-a="xpInfo" aria-label="XP details">
+    <span class="rank-pill">${esc(r.short)}</span>
+    <span class="xp-txt"><b>${esc(r.name)}</b><span>Lv ${x.level} · ${x.toNext} XP to next</span></span>
+    <span class="xp-bar"><i style="width:${pct}%"></i></span>
   </button>`;
 }
 
-function ring(done, color, icon, label, sub, action) {
+function ring(done, color, ic, label, sub, action) {
   const C = (2 * Math.PI * 30).toFixed(1);
   return `<button class="ring ${done ? 'done' : ''}" ${action ? `data-a="${action}"` : ''}>
     <span class="ring-svg"><svg viewBox="0 0 72 72"><circle cx="36" cy="36" r="30" class="ring-track"/>
       <circle cx="36" cy="36" r="30" class="ring-fill" stroke="${color}" stroke-dasharray="${done ? C : 0} ${C}" transform="rotate(-90 36 36)"/></svg>
-      <span class="ring-icon">${done ? '✓' : icon}</span></span>
+      <span class="ring-icon" style="color:${done ? color : ''}">${icon(done ? 'check' : ic, 20)}</span></span>
     <b>${label}</b><small>${sub}</small>
   </button>`;
 }
@@ -1181,19 +1251,19 @@ function ringsCard(nx) {
   const mobSub = r.mobility ? 'Done' : mobResumable() ? `Resume ${state.mobDraft.exIdx + 1}/${mobCount(state.mobDraft.finisher, state.mobDraft.kind)}` : '~15 min';
   const fv = (state.nutrition || {})[t];
   return `<div class="card rings ${r.perfect ? 'perfect' : ''}">
-    <div class="rings-head"><b>TODAY · ${n}/4 RINGS</b>${ps ? `<span>☀️ ${ps}-day perfect streak</span>` : ''}</div>
+    <div class="rings-head"><b>Daily habits · ${n}/4</b>${ps ? `<span>${ps}-day perfect streak</span>` : ''}</div>
     <div class="ring-row four">
-      ${ring(r.train, '#ff7a1a', '🏋️', 'Train', trainSub, r.train || nx.kind === 'done' ? '' : 'start')}
-      ${ring(r.mobility, '#3fb8ff', '🧘', 'Mobility', mobSub, 'mobility')}
-      ${ring(r.weigh, '#3ddc84', '⚖️', 'Weigh-in', w ? `${w} lb` : 'Tap to log', 'weight')}
-      ${ring(r.food, '#ffd23f', '🥗', 'Nutrition', fv === undefined ? 'Tap if on plan' : fv ? 'On plan' : 'Off plan', 'foodRing')}
+      ${ring(r.train, 'var(--accent)', 'lift', 'Train', trainSub, r.train || nx.kind === 'done' ? '' : 'start')}
+      ${ring(r.mobility, 'var(--blue)', 'stretch', 'Mobility', mobSub, 'mobility')}
+      ${ring(r.weigh, 'var(--green)', 'scale', 'Weigh-in', w ? `${w} lb` : 'Tap to log', 'weight')}
+      ${ring(r.food, 'var(--gold)', 'leaf', 'Nutrition', fv === undefined ? 'Tap if on plan' : fv ? 'On plan' : 'Off plan', 'foodRing')}
     </div>
-    <div class="rings-foot">${r.perfect ? `☀️ <b>PERFECT DAY!</b> +${XP.perfectDay} XP` : `Close all 4 for a <b>Perfect Day</b> (+${XP.perfectDay} XP)`}</div>
+    <div class="rings-foot">${r.perfect ? `<b>Perfect day</b> +${XP.perfectDay} XP` : `Close all 4 for a <b>Perfect Day</b> (+${XP.perfectDay} XP)`}</div>
   </div>`;
 }
 
 function shieldLine(st, wk) {
-  const icons = Array.from({ length: 3 }, (_, i) => `<span class="shield ${i < st.shields ? 'on' : ''}">🛡️</span>`).join('');
+  const icons = Array.from({ length: 3 }, (_, i) => `<span class="shield ${i < st.shields ? 'on' : ''}">${icon('shield', 16)}</span>`).join('');
   const need = Math.max(0, 5 - wk.done);
   const msg = st.shields >= 3 ? 'Shields full: a missed day can\'t break your streak'
     : need ? `${need} more session${need === 1 ? '' : 's'} this week = +1 streak shield`
@@ -1204,7 +1274,7 @@ function shieldLine(st, wk) {
 function chestBanner() {
   const rec = [...state.sessions].reverse().find((x) => x.chest && !x.chestOpened && !x.skipped);
   if (!rec) return '';
-  return `<button class="card banner chest-banner" data-a="openChest" data-id="${rec.id}"><span class="wiggle">🎁</span><div><b>Unopened bonus chest!</b><br><span class="muted small">From ${esc(rec.title || 'your last session')}. Tap to open.</span></div></button>`;
+  return `<button class="quiet-row" data-a="openChest" data-id="${rec.id}">${icon('gift', 18)}<span>Bonus reward from ${esc(rec.title || 'your last session')}</span><b>Open</b></button>`;
 }
 
 function summaryXp(rec, fresh) {
@@ -1212,11 +1282,10 @@ function summaryXp(rec, fresh) {
   const base = rec.kind === 'pt' ? XP.pt : rec.kind === 'lift' ? XP.lift : XP.run;
   const pct = Math.round((x.into / x.need) * 100);
   const chest = !rec.chest ? '' : rec.chestOpened
-    ? `<div class="chest open tier-${rec.chest.tier.toLowerCase()}"><span class="chest-icon">${rec.chest.icon}</span><div><b>${esc(rec.chest.tier)}!</b><br>+${rec.chest.xp} XP bonus</div></div>`
-    : `<button class="chest closed" data-a="openChest" data-id="${rec.id}"><span class="chest-icon wiggle">${rec.comeback ? '🔮' : '🎁'}</span><div><b>TAP TO OPEN</b><br><span class="muted small">${rec.comeback ? 'Comeback chest: guaranteed Epic or better' : 'Bonus chest: what\'s inside?'}</span></div></button>`;
+    ? `<span>+${rec.chest.xp} XP ${esc(rec.chest.tier.toLowerCase())} bonus</span>`
+    : `<button class="link-btn" data-a="openChest" data-id="${rec.id}">${icon('gift', 16)} Open bonus</button>`;
   return `<div class="card xpsum">
-    <div class="xp-lines"><span>+${base} XP session</span>${fresh.length ? `<span>+${fresh.length * XP.badge} XP badges</span>` : ''}</div>
-    ${chest}
+    <div class="xp-lines"><span>+${base} XP</span>${fresh.length ? `<span>+${fresh.length * XP.badge} XP badges</span>` : ''}${chest}</div>
     <div class="xp-top"><span class="rank-pill">${esc(rankFor(x.level).short)}</span><b>Lv ${x.level}</b><span class="muted small">${x.toNext} XP to Lv ${x.level + 1}</span></div>
     <div class="xp-bar"><i style="width:${pct}%"></i></div>
   </div>`;
@@ -1227,12 +1296,6 @@ function checkLevelUp() {
   if (state.lastLevel == null) {
     state.lastLevel = x.level;
     persist();
-    if (!x.total) return;
-    const r = rankFor(x.level);
-    showCelebration(`<div class="center"><div class="hero-emoji">🎖️</div><h2>New: XP & ranks</h2>
-      <p>Everything you've already logged counts. You start as <b>${esc(r.name)}</b> (Lv ${x.level}, ${x.total} XP).</p>
-      <p class="muted small">Earn XP for every session, mobility, weigh-in, badge and Perfect Day. Level up to get promoted. Every session also drops a mystery bonus chest.</p></div>
-      <button class="btn big primary" data-a="closeModal">LET'S GO</button>`, 1);
     return;
   }
   if (x.level > state.lastLevel) {
@@ -1241,12 +1304,7 @@ function checkLevelUp() {
     persist();
     const r = rankFor(x.level);
     const promoted = r.name !== oldRank;
-    if (state.settings.sound) { unlockAudio(); beep(523, 0.12); setTimeout(() => beep(659, 0.12), 130); setTimeout(() => beep(784, 0.12), 260); setTimeout(() => beep(1046, 0.4), 390); }
-    showCelebration(`<div class="center"><div class="hero-emoji pop">${promoted ? '🎖️' : '⬆️'}</div>
-      <h2>${promoted ? 'PROMOTED!' : `LEVEL ${x.level}!`}</h2>
-      ${promoted ? `<p class="promo-rank">${esc(r.name)}</p>` : ''}
-      <p class="muted">Level ${x.level} · ${x.toNext} XP to the next level</p></div>
-      <button class="btn big primary" data-a="closeModal">${promoted ? 'HOOAH 🫡' : 'KEEP GOING 💪'}</button>`, promoted ? 3 : 2);
+    notice(promoted ? `Promoted: ${r.name}` : `Level ${x.level}`, `${x.toNext} XP to the next level`, promoted ? 'shield' : 'up');
   } else if (x.level < state.lastLevel) {
     state.lastLevel = x.level; // e.g. after an undo
     persist();
@@ -1270,15 +1328,15 @@ function comebackCard() {
   const st = streakInfo(state);
   const pv = freshPreview();
   return `<div class="card comeback">
-    <div class="cb-emoji">💪</div>
+    
     <h2>Welcome back!</h2>
     <p>It's been <b>${gap} days</b>. No guilt: the best time to restart is today.</p>
     <ul class="cb-list">
-      <li>📅 A fresh start lines your plan up with today: <b>${esc(pv.label)}</b>, starting with <b>${esc(pv.next)}</b></li>
-      <li>🔮 Your first session back opens an <b>Epic chest</b> and earns <b>The Comeback</b> badge</li>
-      <li>🔥 Your best streak (${st.best} day${st.best === 1 ? '' : 's'}) stays on record. Start a new one today.</li>
+      <li>A fresh start lines your plan up with today: <b>${esc(pv.label)}</b>, starting with <b>${esc(pv.next)}</b></li>
+      <li>Your first session back opens an <b>Epic chest</b> and earns <b>The Comeback</b> badge</li>
+      <li>Your best streak (${st.best} day${st.best === 1 ? '' : 's'}) stays on record. Start a new one today.</li>
     </ul>
-    <button class="btn huge primary" data-a="freshStartModal">FRESH START ▶︎</button>
+    <button class="btn huge primary" data-a="freshStartModal">Fresh start</button>
     <div class="center"><button class="link" data-a="dismissComeback">Keep my current plan instead</button></div>
   </div>`;
 }
@@ -1292,11 +1350,11 @@ function freshStartModal() {
   const gap = daysSinceLastSession(state) || 0;
   const pv = freshPreview();
   openModal(`
-    <h3>🔄 Fresh start</h3>
+    <h3>Fresh start</h3>
     <p>${pv.notes.map(esc).join('<br>')}</p>
     <p class="muted small">Next up: <b>${esc(pv.next)}</b>. Your history, badges and best streak stay exactly as they are.</p>
     <label class="toggle-row"><input type="checkbox" id="fsEase" ${gap >= 21 ? 'checked' : ''}><span>Ease back in: lower Training Maxes 10%<br><span class="muted small">${gap >= 21 ? 'Recommended after 3+ weeks off.' : 'Usually not needed after less than 3 weeks off.'}</span></span></label>
-    <button class="btn big primary" data-a="applyFreshStart">START FRESH 🚀</button>
+    <button class="btn big primary" data-a="applyFreshStart">Start fresh</button>
     <button class="btn ghost" data-a="closeModal">Cancel</button>
   `);
 }
@@ -1325,11 +1383,11 @@ function ranToday() {
 function mobStreakCard() {
   const ms = mobilityStreak(state);
   return `<div class="card mobstreak-wrap"><button class="mobstreak" data-a="mobility">
-    <span class="ms-icon ${ms.days ? '' : 'off'}">🧘</span>
+    <span class="ms-icon ${ms.days ? '' : 'off'}">${icon('stretch', 26)}</span>
     <div><b>${ms.days}-day mobility streak</b>${ms.doneToday ? ' <span class="ok-text">✓ today</span>' : ''}<br>
     <span class="muted small">Daily routine ~15 min · best ${ms.best} day${ms.best === 1 ? '' : 's'}${!ms.doneToday && ms.days ? ' · do it today to keep it going' : ''}</span></div>
   </button>
-  <button class="btn ghost posture-btn" data-a="mobPosture">🧍 Posture (4 min) · optional</button></div>`;
+  <button class="btn ghost posture-btn" data-a="mobPosture">Posture (4 min) · optional</button></div>`;
 }
 
 function openMobility(from) {
@@ -1337,7 +1395,7 @@ function openMobility(from) {
     const d = state.mobDraft;
     const n = mobCount(d.finisher, d.kind);
     return openModal(`
-      <h3>🧘 Pick up where you left off?</h3>
+      <h3>Pick up where you left off?</h3>
       <p class="muted">You stopped at exercise ${d.exIdx + 1} of ${n} (${Object.values(d.results).filter((r) => r === 'done').length} done).</p>
       <button class="btn big primary" data-a="mobResume">RESUME</button>
       <button class="btn ghost" data-a="mobRestart">Start over</button>
@@ -1345,10 +1403,10 @@ function openMobility(from) {
   }
   if (state.mobility[today()]) {
     return openModal(`
-      <h3>🧘 Mobility is done for today ✓</h3>
+      <h3>Mobility is done for today ✓</h3>
       <p class="muted small">Want to go again, or remove today's check-off?</p>
       <button class="btn big primary" data-a="mobAgain">DO THE ROUTINE AGAIN</button>
-      <button class="btn ghost" data-a="mobPosture">🧍 Posture (4 min)</button>
+      <button class="btn ghost" data-a="mobPosture">Posture (4 min)</button>
       <button class="btn ghost" data-a="mobUndo">Remove today's check-off</button>
       <button class="btn ghost" data-a="closeModal">Close</button>
     `);
@@ -1409,7 +1467,7 @@ function finishMobility(d, list) {
   $overlay.innerHTML = `
     <div class="mob m-complete">
       <div class="hero">
-        <div class="hero-emoji pop">🧘</div>
+        <div class="hero-check">${icon('stretch', 30)}</div>
         <h1>${checked ? (d.kind === 'posture' ? 'POSTURE COMPLETE' : 'MOBILITY COMPLETE') : 'SESSION SAVED'}</h1>
       </div>
       <div class="statgrid">
@@ -1418,12 +1476,12 @@ function finishMobility(d, list) {
         <div><b>${ms.days}</b><span>day mobility streak</span></div>
       </div>
       <div class="card ${checked || already ? 'ok-card' : 'warn-card'}">
-        ${checked || already ? `✅ <b>Today's mobility is checked off.</b>${bonus ? ' Plus the foam-roll bonus!' : ''}`
+        ${checked || already ? `<b>Today's mobility is checked off.</b>${bonus ? ' Plus the foam-roll bonus!' : ''}`
           : `You did ${done} of ${total}. Do at least ${need} to check off today — tap Mobility to go again or use quick check-off.`}
       </div>
       ${fresh.length ? `<div class="card"><h3>Badges unlocked!</h3>${fresh.map((b) => `<div class="unlocked"><span class="bicon">${BADGE_BY_ID[b.id].icon}</span><div><b>${esc(BADGE_BY_ID[b.id].name)}</b><br><span class="muted small">${esc(BADGE_BY_ID[b.id].desc)}</span></div></div>`).join('')}</div>` : ''}
-      ${d.kind !== 'posture' ? '<button class="btn big ghost" data-a="mobPostureNow">🧍 Add posture (4 min) · optional</button>' : ''}
-      <button class="btn big primary" data-a="mobDoneClose">DONE</button>
+      ${d.kind !== 'posture' ? '<button class="btn big ghost" data-a="mobPostureNow">Add posture (4 min) · optional</button>' : ''}
+      <button class="btn big primary" data-a="mobDoneClose">Done</button>
     </div>`;
   if (checked) {
     buzz([40, 60, 40, 60, 120]);
@@ -1490,7 +1548,7 @@ function mobEditModal(i) {
         <div class="field"><label>Seconds or reps</label><input id="aAmt" type="number" inputmode="numeric" value="${a.type === 'reps' ? a.reps ?? '' : a.sec ?? ''}"></div>
       </div>
     </details>
-    <button class="btn big primary" data-a="mobSaveEx" data-i="${i == null ? 'new' : i}">SAVE</button>
+    <button class="btn big primary" data-a="mobSaveEx" data-i="${i == null ? 'new' : i}">Save</button>
     ${i == null ? '' : `<button class="btn ghost danger" data-a="mobDelEx" data-i="${i}">Delete exercise</button>`}
     <button class="btn ghost" data-a="closeModal">Cancel</button>
   `);
@@ -1554,7 +1612,7 @@ const actions = {
   },
   start() {
     const nx = nextSession(state);
-    if (nx.kind === 'done') return toast('All sessions are done this week 💪');
+    if (nx.kind === 'done') return toast('All sessions are done this week');
     if (!(state.draft && state.draft.sig === planSig())) {
       if (nx.kind === 'lift' && !state.settings.tm[nx.lift]) return tmQuickModal(nx.lift, true);
       state.draft = makeDraft(nx);
@@ -1599,6 +1657,13 @@ const actions = {
     commit();
   },
   accDel(el) { state.draft.acc[el.dataset.i].sets.splice(Number(el.dataset.j), 1); commit(); },
+  fb(el) {
+    const a = state.draft.acc[el.dataset.i];
+    a.fb = a.fb || {};
+    a.fb[el.dataset.q] = a.fb[el.dataset.q] === el.dataset.v ? undefined : el.dataset.v;
+    buzz(10);
+    commit();
+  },
   effort(el) { const v = Number(el.dataset.v); state.draft.effort = state.draft.effort === v ? null : v; commit(); },
   ptPass(el) { state.draft.passed = el.dataset.v === '1'; commit(); },
   finish: finishSession,
@@ -1663,7 +1728,7 @@ const actions = {
     const tick = () => {
       const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
       const e = document.getElementById('minT');
-      if (e) e.textContent = left ? `⏱️ ${fmtTime(left)} (tap to stop)` : '✓ Time! ▶︎ again';
+      if (e) e.textContent = left ? `${fmtTime(left)} (tap to stop)` : '✓ Time! ▶︎ again';
       if (left !== lastWhole && left <= 3 && left > 0 && state.settings.sound) beep(880, 0.08);
       lastWhole = left;
       if (!left) { clearInterval(minuteT); minuteT = null; if (state.settings.sound) beep(1319, 0.6); buzz([300, 100, 300]); }
@@ -1714,7 +1779,7 @@ const actions = {
     const fresh = evaluate(state);
     commit();
     buzz(30);
-    toast(yes ? `🥗 On plan ✓ ${nutritionWeek(state).yes}/7 this week` : 'Logged. Tomorrow is a new day.');
+    toast(yes ? `On plan · ${nutritionWeek(state).yes}/7 this week` : 'Logged. Tomorrow is a new day.');
     celebrate(fresh);
   },
   foodRing() {
@@ -1734,7 +1799,7 @@ const actions = {
     closeModal();
     if (!raw) { commit(); return actions.export(); }
     persist();
-    return downloadJSON(raw, `workout-backup-before-update-${today()}.json`).then(() => { render(); toast('Pre-update backup saved 💾'); });
+    return downloadJSON(raw, `workout-backup-before-update-${today()}.json`).then(() => { render(); toast('Pre-update backup saved'); });
   },
   restorePre() {
     let raw = null;
@@ -1837,21 +1902,16 @@ const actions = {
       rec.badgeKeys = [...(rec.badgeKeys || []), ...got.map((b) => b.key)];
     }
     persist();
-    if (state.settings.sound) { unlockAudio(); beep(660, 0.08); beep(880, 0.08, 0.09); beep(1175, big ? 0.5 : 0.25, 0.18); if (big) beep(1568, 0.5, 0.45); }
-    buzz(big ? [80, 50, 80, 50, 300] : [60]);
-    confetti(big ? 3 : 1);
+    buzz(big ? [60, 40, 60] : 30);
     render();
-    if (view.name !== 'summary') {
-      showCelebration(`<div class="center"><div class="hero-emoji pop">${c.icon}</div><h2>${esc(c.tier)}!</h2><p class="promo-rank">+${c.xp} XP</p></div>
-        <button class="btn big primary" data-a="closeModal">NICE</button>`, big ? 3 : 1);
-    }
+    notice(`${c.tier} bonus`, `+${c.xp} XP`, 'gift');
   },
   xpInfo() {
     const x = computeXp(state);
     const b = x.breakdown;
     const nr = nextRank(x.level);
     openModal(`
-      <div class="center"><div class="hero-emoji">🎖️</div><h3>${esc(rankFor(x.level).name)} · Lv ${x.level}</h3>
+      <div class="center"><div class="hero-check">${icon('award', 30)}</div><h3>${esc(rankFor(x.level).name)} · Lv ${x.level}</h3>
       <p class="muted">${x.total.toLocaleString()} XP total${nr ? ` · ${esc(nr.name)} at Lv ${nr.at}` : ''}</p></div>
       <div class="hist"><span>Sessions</span><b>${b.sessions}</b></div>
       <div class="hist"><span>Bonus chests</span><b>${b.chests}</b></div>
@@ -1912,7 +1972,7 @@ const actions = {
     if (!(await downloadJSON(JSON.stringify(state, null, 1), `workout-backup-${today()}.json`))) return;
     state.lastBackup = today();
     commit();
-    toast('Backup saved 💾');
+    toast('Backup saved');
   },
   import() { document.getElementById('importFile').click(); },
   reset() {
@@ -1963,7 +2023,7 @@ function tmQuickModal(lift, thenStart) {
     <h3>${LIFTS[lift]} Training Max</h3>
     <p class="muted small">Enter your TM, or use the calculator with a recent set.</p>
     <input id="qTM" type="number" inputmode="decimal" class="hugein" placeholder="lb" autofocus>
-    <button class="btn big primary" data-a="saveQuickTM" data-lift="${lift}" data-start="${thenStart ? 1 : 0}">SAVE</button>
+    <button class="btn big primary" data-a="saveQuickTM" data-lift="${lift}" data-start="${thenStart ? 1 : 0}">Save</button>
     <button class="btn ghost" data-a="tmHelper" data-lift="${lift}">Use calculator</button>
   `);
 }

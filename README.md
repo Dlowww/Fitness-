@@ -39,6 +39,7 @@ Enter your Training Maxes. If you don't know them, tap **Calculate** and type a 
 - **Your plan (5/3/1 Forever):** weeks follow the calendar (Saturday to Friday) and are built backward from your **PT test date** (Settings → PT test & running). Move the date and the plan recalculates. Settings shows the whole calendar. After the test, the ongoing cycle starts by itself. Finish a week early and the rest of the week is mobility, easy conditioning and rest. Your streak is safe.
 - **Session out of order?** Settings → Schedule → "Change which session is next this week".
 - **Runs:** every run is a total distance in short repeats. Tap START / STOP for each repeat; the app logs your times. From Anchor on, it counts down 3× each repeat's time as rest and beeps when it's up.
+- **Assistance feedback:** after logging assistance sets, tap Pump, Joint pain and Workload (and Soreness the next time). The app adjusts that exercise's rep target for next time (10–50 reps, capped at 25 in 7th Weeks). It never changes your 5/3/1 main sets or Training Maxes.
 - **Training Maxes** only go up 5 lb (bench, press) or 10 lb (squat, trap bar deadlift): after a passed TM test and when Anchor starts.
 - **Easy conditioning** (walk, bike, vest walk) and **Nutrition on plan** are one-tap logs on the home screen. Both count toward your streak and XP.
 - **Backup from before the update:** your data from before 5/3/1 Forever is saved on the phone. Settings → Backup can save it as a file or restore it.

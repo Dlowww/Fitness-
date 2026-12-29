@@ -142,7 +142,7 @@ export class RepeatRun {
         <div class="muted">${resting ? 'Resting. Start when your breathing settles.' : `First repeat: ${fmtDist(cur)}`}</div>
         <button class="rr-btn go" data-r="go">START ${fmtDist(cur)} ▶︎</button>`;
     } else {
-      main = `<div class="rr-phase k-tt">ALL DONE 🎉</div>
+      main = `<div class="rr-phase k-tt">ALL DONE</div>
         <div class="statgrid">
           <div><b>${fmtDist(st.totalM)}</b><span>distance</span></div>
           <div><b>${st.avg400 ? fmtTime(Math.round(st.avg400)) : '–'}</b><span>avg 400 m</span></div>
@@ -160,7 +160,7 @@ export class RepeatRun {
         </div>
         <div class="rr-bar"><i style="width:${pct}%"></i></div>
         <div class="rr-main">${main}</div>
-        <div class="rr-cues"><div>🏃 ${esc(PACE_CUE)}</div><div>🧠 ${esc(HALF_RULE)}</div>${this.o.easy ? '<div>😌 Relaxed session: keep every repeat smooth.</div>' : ''}</div>
+        <div class="rr-cues"><div>${esc(PACE_CUE)}</div><div>${esc(HALF_RULE)}</div>${this.o.easy ? '<div>Relaxed session: keep every repeat smooth.</div>' : ''}</div>
         ${laps ? `<div class="laps rr-laps">${laps}</div>` : ''}
         ${rr.reps.length && rr.phase !== 'run' && rr.phase !== 'done' ? '<div class="center"><button class="link" data-r="undo">Undo last repeat</button></div>' : ''}
       </div>`;

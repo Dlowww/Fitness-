@@ -34,6 +34,7 @@ export function defaultState() {
     mobDraft: null, // unfinished guided session (for resume)
     conditioning: [], // easy conditioning: {id, date, minutes, type}
     nutrition: {}, // 'YYYY-MM-DD': true (on plan) / false
+    accTargets: {}, // assistance rep targets from workout feedback: slot -> {reps, date, why}
     maxTests: [], // {date, pushups, situps}
     ptResults: [], // {date, run2mi, pushups, situps, passed}
     badges: [], // {id, key, date, text}
